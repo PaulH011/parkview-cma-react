@@ -105,9 +105,10 @@ class BondModel(ABC):
 
         # If yield was overridden but TP was NOT directly overridden,
         # derive implied TP from the overridden yield: TP = yield - T-Bill
+        # (less any other yield leg the model carries, e.g. the HY credit spread)
         if (current_yield_source == InputSource.OVERRIDE
                 and base_term_premium.source != InputSource.OVERRIDE):
-            implied_tp = current_yield - tbill_forecast
+            implied_tp = self._implied_term_premium(current_yield, tbill_forecast, inputs)
             current_term_premium = TrackedValue(implied_tp, InputSource.COMPUTED)
         else:
             # TP was directly overridden (or nothing was overridden) — use as-is
@@ -141,6 +142,15 @@ class BondModel(ABC):
             'avg_term_premium': TrackedValue(avg_term_premium, InputSource.COMPUTED),
             'avg_yield': TrackedValue(avg_yield, InputSource.COMPUTED),
         }
+
+    def _implied_term_premium(
+        self,
+        current_yield: float,
+        tbill_forecast: float,
+        inputs: Dict[str, TrackedValue]
+    ) -> float:
+        """Term premium implied by an overridden current yield."""
+        return current_yield - tbill_forecast
 
     def forecast_roll_return(
         self,
@@ -403,11 +413,71 @@ class HighYieldBondModel(BondModel):
     High Yield bond model.
 
     Incorporates credit spread and expected default losses.
+
+    Yield       = T-Bill + average term premium + average credit spread
+    Valuation   = term premium reversion + credit spread reversion
     Credit Loss = Default Rate × (1 - Recovery Rate)
+
+    The credit spread is assumed to close SPREAD_REVERSION_FRACTION of the gap
+    to its fair value over the horizon. The same path drives both the spread
+    earned as carry (its average level) and the spread valuation (its change).
     """
+
+    # Share of the gap between current and fair credit spread closed over the horizon
+    SPREAD_REVERSION_FRACTION = 0.5
 
     def __init__(self, override_manager: OverrideManager):
         super().__init__(override_manager, AssetClass.BONDS_HY)
+
+    @staticmethod
+    def _credit_spread_inputs(inputs: Dict[str, TrackedValue]):
+        """Current and fair credit spread with source tracking."""
+        credit_spread = inputs.get('credit_spread', TrackedValue(0.026, InputSource.DEFAULT))
+        fair_credit_spread = inputs.get('fair_credit_spread', TrackedValue(0.04, InputSource.DEFAULT))
+        return credit_spread, fair_credit_spread
+
+    def _implied_term_premium(
+        self,
+        current_yield: float,
+        tbill_forecast: float,
+        inputs: Dict[str, TrackedValue]
+    ) -> float:
+        """
+        A high yield bond's yield is T-Bill + term premium + credit spread, so
+        the term premium implied by an overridden yield excludes the spread.
+        """
+        credit_spread, _ = self._credit_spread_inputs(inputs)
+        return current_yield - tbill_forecast - credit_spread.value
+
+    def forecast_yield_component(
+        self,
+        current_yield: float,
+        current_yield_source: InputSource,
+        tbill_forecast: float,
+        duration: float,
+        forecast_horizon: int = 10
+    ) -> Dict[str, TrackedValue]:
+        """
+        Standard bond yield plus the credit spread earned over the horizon.
+
+        The spread moves in a straight line from its current level to
+        current + SPREAD_REVERSION_FRACTION × (fair − current), so the average
+        spread earned is the midpoint of that path.
+        """
+        result = super().forecast_yield_component(
+            current_yield, current_yield_source, tbill_forecast, duration, forecast_horizon
+        )
+
+        credit_spread, fair_credit_spread = self._credit_spread_inputs(self.get_inputs())
+        avg_credit_spread = credit_spread.value + 0.5 * self.SPREAD_REVERSION_FRACTION * (
+            fair_credit_spread.value - credit_spread.value
+        )
+
+        result['avg_credit_spread'] = TrackedValue(avg_credit_spread, InputSource.COMPUTED)
+        result['avg_yield'] = TrackedValue(
+            result['avg_yield'].value + avg_credit_spread, InputSource.COMPUTED
+        )
+        return result
 
     def compute_credit_loss(self, inputs: Dict[str, TrackedValue]) -> Dict[str, TrackedValue]:
         """
@@ -445,19 +515,18 @@ class HighYieldBondModel(BondModel):
         inputs = self.get_inputs()
 
         # Get credit spread inputs with source tracking
-        credit_spread_tv = inputs.get('credit_spread', TrackedValue(0.0271, InputSource.DEFAULT))
-        fair_credit_spread_tv = inputs.get('fair_credit_spread', TrackedValue(0.04, InputSource.DEFAULT))
+        credit_spread_tv, fair_credit_spread_tv = self._credit_spread_inputs(inputs)
         credit_spread = credit_spread_tv.value
         fair_credit_spread = fair_credit_spread_tv.value
 
-        # Base calculation
+        # Base calculation (the yield already includes the average credit spread)
         forecast = super().compute_return(tbill_forecast, inflation_forecast, forecast_horizon)
 
         # Add credit spread valuation effect
         duration = inputs.get('duration', TrackedValue(4.0, InputSource.DEFAULT)).value
 
         # Credit spread mean reversion
-        reversion_fraction = 0.5  # 50% reversion over 10 years
+        reversion_fraction = self.SPREAD_REVERSION_FRACTION
         spread_change = (fair_credit_spread - credit_spread) * reversion_fraction
 
         # Spread widening = price decline (negative valuation)

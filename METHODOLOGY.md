@@ -334,6 +334,8 @@ E[Real Return]    = E[Nominal Return] − inflation_forecast
 
 ```
 implied_TP = current_yield − tbill_forecast
+             (HY: current_yield − tbill_forecast − credit_spread, because the
+              HY yield also carries the credit spread — see §7)
 
 If current_yield is OVERRIDE and current_term_premium is NOT OVERRIDE:
     effective_current_TP = implied_TP
@@ -341,9 +343,9 @@ If current_yield is OVERRIDE and current_term_premium is NOT OVERRIDE:
     # retains whatever default or override value it had. This means
     # if a user overrides only current_yield, the implied current TP
     # will mean-revert toward the unchanged fair_TP over the horizon.
-    # For HY in particular, overriding current_yield to (say) 9% gives
-    # implied current_TP ~5%, but fair_TP stays at its default 1.00%
-    # → large negative valuation drag from TP mean reversion.
+    # For HY, overriding current_yield to (say) 9% gives implied
+    # current_TP = 9.00 − 4.02 − 2.60 = 2.38%, while fair_TP stays at
+    # its default 1.00% → the TP reverts down toward fair over the horizon.
 Else:
     effective_current_TP = current_term_premium  (default or override)
 
@@ -461,16 +463,28 @@ Always uses **US** macro (T-Bill and inflation) regardless of base currency. FX 
 ### 7.1 Formula
 
 ```
-base_compute_return = standard bond framework (§5)
+hy_reversion_fraction = 0.5     (50% reversion over horizon, NOT the 97.41% used by TP)
+
+# Credit spread path: straight line from the current spread to
+# current + 0.5 × (fair − current) at the end of the horizon
+
+# HY-specific credit spread carry (added to the §5.1 average yield)
+avg_credit_spread = credit_spread + 0.5 × hy_reversion_fraction × (fair_credit_spread − credit_spread)
+avg_yield         = tbill_forecast + avg_term_premium + avg_credit_spread
+
+base_compute_return = standard bond framework (§5) using this avg_yield
 
 # HY-specific spread valuation add-on
-hy_reversion_fraction = 0.5     (50% reversion over horizon, NOT the 97.41% used by TP)
-spread_change         = (fair_credit_spread − credit_spread) × 0.5
+spread_change         = (fair_credit_spread − credit_spread) × hy_reversion_fraction
 spread_valuation      = −duration × spread_change / horizon
 
 E[Nominal] = base_compute_return + spread_valuation
 E[Real]    = E[Nominal] − US inflation_forecast
 ```
+
+The same spread path drives both HY-specific terms: its **average** level is the spread earned as carry (reported inside the `yield` component, with the sub-value `avg_credit_spread`), and its **change** is the spread valuation. With the default duration of 3 years a widening spread costs price up front but is more than earned back through higher carry over the 10-year horizon.
+
+Because the HY yield carries the credit spread, the term premium implied by an overridden `current_yield` (§5.1) is `current_yield − tbill_forecast − credit_spread`.
 
 The HY model's `valuation_return` component (from §5.3) is the **sum** of TP-valuation and credit-spread-valuation, both stored under the `valuation` key in the breakdown.
 
@@ -1097,9 +1111,10 @@ E[Real]    = 5.5011 − 3.00 = 2.5011%   ✓ (engine: 2.5012)
 Inputs: `current_yield=7.10%`, `duration=3.0`, `current_TP=1.00%`, `fair_TP=1.00%`, `credit_spread=2.60%`, `fair_credit_spread=4.00%`, `default_rate=3.40%`, `recovery_rate=40%`. US macro: E[T-Bill]=4.0202%, E[Inflation]=3.00%.
 
 ```
-# Step 1: standard bond framework
-avg_TP    = (1.00 + 1.00 × 9) / 10 = 1.00%
-avg_yield = 4.0202 + 1.00 = 5.0202%   ✓
+# Step 1: standard bond framework, with the HY credit spread carry in the yield
+avg_TP            = (1.00 + 1.00 × 9) / 10 = 1.00%
+avg_credit_spread = 2.60 + 0.5 × 0.5 × (4.00 − 2.60) = 2.60 + 0.35 = 2.95%   ✓
+avg_yield         = 4.0202 + 1.00 + 2.95 = 7.9702%   ✓
 
 roll = (1.00 / 10) × 3.0 = 0.30%   ✓
 
@@ -1109,14 +1124,14 @@ tp_valuation       = −3.0 × 0 / 10 = 0%
 
 credit_loss = 3.40 × (1 − 0.40) = 3.40 × 0.60 = 2.04%   ✓
 
-base_nominal = 5.0202 + 0.30 + 0 − 2.04 = 3.2802%
+base_nominal = 7.9702 + 0.30 + 0 − 2.04 = 6.2302%
 
 # Step 2: HY-specific spread valuation add-on
 spread_change    = (4.00 − 2.60) × 0.5 = 1.40 × 0.5 = 0.70%
 spread_valuation = −3.0 × 0.70 / 10 = −0.21%   ✓
 
-E[Nominal] = 3.2802 + (−0.21) = 3.0702%   ✓
-E[Real]    = 3.0702 − 3.00 = 0.0702%   ✓
+E[Nominal] = 6.2302 + (−0.21) = 6.0202%   ✓
+E[Real]    = 6.0202 − 3.00 = 3.0202%   ✓
 ```
 
 In the breakdown output, `valuation` is the sum of `tp_valuation + spread_valuation = 0 + (−0.21) = −0.21%`.
@@ -1323,8 +1338,8 @@ valuation = −9.0 × (0.20 − (−0.20)) × 0.97414 / 10 = −0.3507%
 E[Nominal] = 0.7568 − 0.18 − 0.3507 = 0.2261%   ✓ (engine: 0.2261)
 E[Real]    = 0.2261 − 0.85 = −0.6239%   ✓
 
-# Bonds HY in CHF base: US-native calc 3.0702% (Example 4) + CHF→USD fx −2.5320%
-E[Nominal] = 3.0702 − 2.5320 = 0.5382%   ✓ (engine: 0.5382)
+# Bonds HY in CHF base: US-native calc 6.0202% (Example 4) + CHF→USD fx −2.5320%
+E[Nominal] = 6.0202 − 2.5320 = 3.4882%   ✓ (engine: 3.4882)
 ```
 
 Note: Bonds Inflation Linked is omitted in CHF base (no Swiss linker market) — CHF results contain 9 asset classes.
@@ -1422,6 +1437,7 @@ Row 1: dropdown for base currency (USD / EUR). Use `INDIRECT` or `IF()` to pull 
 ### 17.6 Sheet 6: Bonds HY
 
 All HY-specific. Add:
+- `avg_credit_spread` = `current_spread + 0.5 * 0.5 * (fair_spread - current_spread)`, added to `avg_yield`
 - `tp_valuation` (= valuation from sheet 4 helpers)
 - `spread_valuation` = `-duration * (fair_spread - current_spread) * 0.5 / 10`
 - `total_valuation` = `tp_valuation + spread_valuation`
