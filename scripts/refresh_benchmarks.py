@@ -6,23 +6,29 @@ Downloads the latest public Capital Market Assumptions from three providers,
 maps each to the tool's 10 asset-class buckets, and writes web/lib/benchmarks.json.
 
 Providers (all public, no auth):
-  - BlackRock Investment Institute  -> single .xlsx workbook  (quarterly)
-  - J.P. Morgan Asset Management    -> per-currency matrix PDFs (annual)
+  - BlackRock Investment Institute  -> single .xlsx workbook            (quarterly)
+  - J.P. Morgan Asset Management    -> per-currency CSVs behind the
+                                       interactive assumptions matrices  (annual)
   - State Street (SSGA)             -> Long-Term Asset Class Forecasts PDF (quarterly)
 
 Why these three: they are the smoothest to extract (structured file or clean
-tabular PDF) AND cover all 10 buckets in USD (+ EUR where noted). Research
+tabular PDF) AND cover the buckets in USD (+ EUR/CHF where noted). Research
 Affiliates is the closest methodological twin to our engine but its data API is
 auth-gated (needs a headless browser), so it is intentionally excluded here and
 kept as an offline sanity-check instead.
 
 Usage:
-  python scripts/refresh_benchmarks.py                 # download fresh, write JSON
-  python scripts/refresh_benchmarks.py --dry-run       # parse + print, do not write
+  python scripts/refresh_benchmarks.py                  # download fresh, write JSON
+  python scripts/refresh_benchmarks.py --dry-run        # parse + print, do not write
   python scripts/refresh_benchmarks.py --source-dir DIR # use already-downloaded files
-  python scripts/refresh_benchmarks.py --force          # re-download even if cached
 
-Dependencies: openpyxl (xlsx), pdftotext on PATH (poppler) for the PDF parsers.
+Each provider is refreshed independently: if one cannot be fetched or parsed, its
+previous snapshot block is kept, the others still update, and the exit code is 2.
+
+Exit codes: 0 ok · 1 validation problem (out-of-range / unexpected null) ·
+            2 at least one provider could not be refreshed (stale block kept)
+
+Dependencies: openpyxl (BlackRock xlsx), pymupdf (SSGA PDF, read by coordinate).
 
 NOTE ON COMPARABILITY (surface these in the UI, do not silently mix):
   - BlackRock & JPM returns are GEOMETRIC (compound); SSGA returns are ARITHMETIC
@@ -35,12 +41,12 @@ NOTE ON COMPARABILITY (surface these in the UI, do not silently mix):
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import re
-import subprocess
 import sys
 import urllib.request
-from datetime import date, timezone, datetime
+from datetime import date, datetime
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
@@ -64,50 +70,67 @@ BLACKROCK_URL = (
     "blackrock-investment-institute/cma/blackrock-capital-market-assumptions.xlsx"
 )
 
+# J.P. Morgan's interactive assumptions matrices load one CSV per currency from an
+# evergreen path (no edition year in the URL - the year is read from the header).
+JPM_DATA_URL = (
+    "https://am.jpmorgan.com/content/dam/jpm-am-aem/global/en/institutional/"
+    "interactive-matrix/data/{ccy}.csv"
+)
+
 
 def _quarter(month: int) -> int:
     return (month - 1) // 3 + 1
 
 
 def ssga_urls(today) -> list[str]:
-    """SSGA publishes quarterly at /{year}/...-q{n}.pdf. Newest first, walking back a
-    few quarters so an early-in-quarter run still finds the most recent edition."""
+    """SSGA publishes quarterly. Newest first, walking back a few quarters so an
+    early-in-quarter run still finds the most recent edition. Two path patterns are
+    in use (the 'ltacf' one since Q4 2026, 'multi-asset' before), so try both."""
     y, q = today.year, _quarter(today.month)
+    base = "https://www.ssga.com/library-content/assets/pdf/global"
     out = []
     for _ in range(4):
-        out.append(
-            "https://www.ssga.com/library-content/assets/pdf/global/multi-asset/"
-            f"{y}/long-term-asset-class-forecasts-q{q}.pdf"
-        )
+        out.append(f"{base}/ltacf/{y}/long-term-asset-class-forecasts-q{q}-{y}.pdf")
+        out.append(f"{base}/multi-asset/{y}/long-term-asset-class-forecasts-q{q}.pdf")
         q -= 1
         if q == 0:
             q, y = 4, y - 1
     return out
 
 
-def jpm_urls(today, ccy: str) -> list[str]:
-    """JPM publishes the next-year edition around October, so try the newest year
-    first (e.g. the '2026' edition shipped Oct 2025)."""
-    return [
-        "https://am.jpmorgan.com/content/dam/jpm-am-aem/global/en/insights/"
-        f"ltcma-{yr}-us-matrix_{ccy}.pdf"
-        for yr in (today.year + 1, today.year, today.year - 1)
-    ]
-
-
 # Each source resolves to a date-derived list of candidate URLs (newest first);
 # get_file() downloads the first that returns a valid file.
 SOURCES = {
     "blackrock": {"cache": "blackrock-cma.xlsx", "urls": lambda d: [BLACKROCK_URL]},
-    "jpm_usd": {"cache": "jpm-ltcma-usd.pdf", "urls": lambda d: jpm_urls(d, "usd")},
-    "jpm_eur": {"cache": "jpm-ltcma-eur.pdf", "urls": lambda d: jpm_urls(d, "eur")},
-    "ssga": {"cache": "ssga-ltacf.pdf", "urls": lambda d: ssga_urls(d)},
+    "jpm_usd": {"cache": "jpm-ltcma-usd.csv", "urls": lambda d: [JPM_DATA_URL.format(ccy="usd")]},
+    "jpm_eur": {"cache": "jpm-ltcma-eur.csv", "urls": lambda d: [JPM_DATA_URL.format(ccy="eur")]},
+    "jpm_chf": {"cache": "jpm-ltcma-chf.csv", "urls": lambda d: [JPM_DATA_URL.format(ccy="chf")]},
+    "ssga": {"cache": "ssga-ltacf.pdf", "urls": ssga_urls},
 }
 
-# Magic bytes to reject HTML error pages served with a 200.
-MAGIC = {".xlsx": b"PK\x03\x04", ".pdf": b"%PDF"}
+# Which source files each provider needs
+PROVIDER_SOURCES = {
+    "blackrock": ["blackrock"],
+    "jpmorgan": ["jpm_usd", "jpm_eur", "jpm_chf"],
+    "ssga": ["ssga"],
+}
+
+
+def _looks_valid(suffix: str, data: bytes) -> bool:
+    """Reject HTML error pages served with a 200."""
+    if suffix == ".xlsx":
+        return data.startswith(b"PK\x03\x04")
+    if suffix == ".pdf":
+        return data.startswith(b"%PDF")
+    if suffix == ".csv":
+        return b"Compound Return" in data[:2000]
+    return False
+
 
 # ---- bucket -> provider proxy maps -----------------------------------------
+# A None entry means the provider has no comparable line in that currency
+# (an expected, permanent gap). A label that is not found is an UNEXPECTED gap
+# and fails validation unless listed in OPTIONAL_CELLS.
 
 # BlackRock: match (currency, exact asset name in 'Starting point' sheet col C)
 BLACKROCK_MAP = {
@@ -151,7 +174,7 @@ BLACKROCK_MAP = {
     },
 }
 
-# J.P. Morgan: exact row label; we take the 4th number (Compound Return 2026)
+# J.P. Morgan: exact row label (CSV column B); value = "Compound Return <edition>".
 JPM_MAP = {
     "usd": {
         "liquidity": "U.S. Cash",
@@ -177,14 +200,23 @@ JPM_MAP = {
         "equity_em": "Emerging Markets Equity",
         "absolute_return": "Diversified Hedge Funds hedged",
     },
-    # J.P. Morgan publishes no public CHF assumptions matrix — all null.
-    "chf": {b: None for b in BUCKETS},
+    "chf": {
+        "liquidity": "Swiss Cash",
+        "bonds_global": "Swiss Government Bonds",
+        "bonds_hy": "U.S. High Yield Bonds hedged",
+        "bonds_em": "Emerging Markets Sovereign Debt hedged",
+        "inflation_linked": None,            # no inflation-linked line in the CHF matrix
+        "equity_us": "U.S. Large Cap",
+        "equity_europe": "Euro Area Large Cap",
+        "equity_japan": "Japanese Equity",
+        "equity_em": "Emerging Markets Equity",
+        "absolute_return": "Diversified Hedge Funds hedged",
+    },
 }
 
 # SSGA: anchor on the row's asset-class LABEL (or unambiguous benchmark) as an exact
 # consecutive-word run, then read the 3rd numeric column (Long term, 10+ years) by
 # coordinate. Label anchors disambiguate (e.g. "MSCI Euro" != "MSCI Europe").
-# null entries = bucket has no clean native line in that currency.
 SSGA_MAP = {
     "usd": {
         "liquidity": "US Cash",
@@ -193,7 +225,7 @@ SSGA_MAP = {
         "bonds_em": "Emerging Markets Bonds",
         "inflation_linked": "US TIPS Bond",
         "equity_us": "US Large Cap",
-        "equity_europe": "MSCI Euro",        # MSCI Europe row is blank in the PDF; MSCI Euro is the clean proxy
+        "equity_europe": "MSCI Euro",        # kept for continuity (the MSCI Europe row is an alternative)
         "equity_japan": None,                # no standalone Japan equity (MSCI Pacific only)
         "equity_em": "Emerging Markets (EM)",
         "absolute_return": "Hedge Funds",
@@ -210,8 +242,27 @@ SSGA_MAP = {
         "equity_em": None,
         "absolute_return": None,             # HFRI FoF is USD only
     },
-    # SSGA's local-currency table has no Swiss lines — all null.
+    # SSGA's local-currency table has no Swiss lines - all null.
     "chf": {b: None for b in BUCKETS},
+}
+
+MAPS = {"blackrock": BLACKROCK_MAP, "jpmorgan": JPM_MAP, "ssga": SSGA_MAP}
+
+# Shown as the cell's proxy text when the map entry is None
+NULL_NOTE = {
+    "blackrock": "no comparable line in this currency",
+    "jpmorgan": "no comparable line in this currency's matrix",
+    "ssga": "no native line in this currency",
+}
+
+# Mapped labels that may legitimately be absent from the provider's current file.
+# The value is used if the row is published; a missing row is not a validation error.
+OPTIONAL_CELLS = {
+    # BlackRock stopped publishing a pre-tax Japan large-cap line in the USD/EUR/CHF
+    # blocks (absent since the mid-2026 workbook; still present for HKD/SGD/INR).
+    ("blackrock", "usd", "equity_japan"),
+    ("blackrock", "eur", "equity_japan"),
+    ("blackrock", "chf", "equity_japan"),
 }
 
 PROVIDER_META = {
@@ -222,28 +273,31 @@ PROVIDER_META = {
         "return_basis": "geometric",
         "fees": "gross",
         "source_url": BLACKROCK_URL,
-        "notes": "Nominal. Non-USD bond figures are currency-hedged; equities unhedged. "
-                 "Uses the 'Starting point' base-case tab (ignores scenario tabs).",
+        "notes": "Nominal. Non-base-currency bond figures are currency-hedged; equities unhedged. "
+                 "Uses the 'Starting point' base-case tab (ignores scenario and post-tax tabs). "
+                 "No pre-tax Japan large-cap line is published for USD/EUR/CHF.",
     },
     "jpmorgan": {
         "name": "J.P. Morgan Asset Management",
-        "publication": "2026 Long-Term Capital Market Assumptions (30th edition)",
+        "publication": "Long-Term Capital Market Assumptions",
         "horizon": "10-15y",
         "return_basis": "geometric",
         "fees": "gross (alternatives net of manager fees)",
-        "source_url": "https://am.jpmorgan.com/us/en/asset-management/institutional/insights/portfolio-insights/ltcma/",
-        "notes": "Nominal compound (2026) returns. Horizon is 10-15y (longer than our 10y). "
-                 "Non-base-currency assets are currency-hedged in the EUR matrix.",
+        "source_url": "https://am.jpmorgan.com/us/en/asset-management/institutional/insights/"
+                      "portfolio-insights/ltcma/interactive-assumptions-matrices/",
+        "notes": "Nominal compound returns from the interactive assumptions matrices. "
+                 "Horizon is 10-15y (longer than our 10y). In the EUR and CHF matrices, "
+                 "non-base-currency fixed income and hedge funds are currency-hedged; equities unhedged.",
     },
     "ssga": {
         "name": "State Street Investment Management",
-        "publication": "Long-Term Asset Class Forecasts (Q2 2026)",
+        "publication": "Long-Term Asset Class Forecasts",
         "horizon": "10y+",
         "return_basis": "arithmetic",
         "fees": "gross",
         "source_url": "https://www.ssga.com/us/en/institutional/capabilities/multi-asset-solutions/asset-class-forecasts",
         "notes": "ARITHMETIC averages (~0.5*sigma^2 above geometric for equities), gross of fees, "
-                 "LOCAL-currency (no FX translation). No standalone Japan equity. EUR coverage partial.",
+                 "LOCAL-currency (no FX translation). No standalone Japan equity. EUR coverage partial; no CHF lines.",
     },
 }
 
@@ -253,7 +307,9 @@ VALID_RANGE = (-15.0, 25.0)  # plausible % p.a. expected return; outside => pars
 # Fetch
 # ---------------------------------------------------------------------------
 
-def get_file(key: str, source_dir: Path | None, cache_dir: Path, force: bool, today) -> Path:
+def get_file(key: str, source_dir: Path | None, cache_dir: Path, today) -> Path:
+    """Download a source fresh (a refresh must never silently reuse an old file).
+    With --source-dir, read the pre-downloaded file instead."""
     cache_name = SOURCES[key]["cache"]
     if source_dir is not None:
         p = source_dir / cache_name
@@ -262,17 +318,14 @@ def get_file(key: str, source_dir: Path | None, cache_dir: Path, force: bool, to
         raise FileNotFoundError(f"--source-dir given but {p} not found")
     cache_dir.mkdir(parents=True, exist_ok=True)
     dest = cache_dir / cache_name
-    if dest.exists() and not force:
-        return dest
-    magic = MAGIC[dest.suffix]
     errors = []
     for url in SOURCES[key]["urls"](today):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": UA})
             with urllib.request.urlopen(req, timeout=60) as r:
                 data = r.read()
-            if not data.startswith(magic):
-                errors.append(f"{url} -> not a {dest.suffix} ({data[:8]!r})")
+            if not _looks_valid(dest.suffix, data):
+                errors.append(f"{url} -> not a valid {dest.suffix} ({data[:8]!r})")
                 continue
             dest.write_bytes(data)
             print(f"  {key}: fetched {url}")
@@ -280,14 +333,6 @@ def get_file(key: str, source_dir: Path | None, cache_dir: Path, force: bool, to
         except Exception as e:  # HTTPError / URLError / timeout -> try next candidate
             errors.append(f"{url} -> {e}")
     raise RuntimeError(f"{key}: no candidate URL worked:\n    " + "\n    ".join(errors))
-
-
-def pdf_text(path: Path) -> str:
-    out = subprocess.run(["pdftotext", "-layout", str(path), "-"],
-                         capture_output=True, text=True)
-    if out.returncode != 0:
-        raise RuntimeError(f"pdftotext failed on {path}: {out.stderr}")
-    return out.stdout
 
 
 def find_date(text: str, patterns: list[str]) -> str | None:
@@ -298,78 +343,116 @@ def find_date(text: str, patterns: list[str]) -> str | None:
     return None
 
 
+def _ordinal(n: int) -> str:
+    if 10 <= n % 100 <= 20:
+        suffix = "th"
+    else:
+        suffix = {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
 # ---------------------------------------------------------------------------
-# Parsers  -> {currency: {bucket: {"value": float|None, "proxy": str}}}
+# Parsers  -> ({currency: {bucket: {"value": float|None, "proxy": str}}}, as_of, publication)
 # ---------------------------------------------------------------------------
 
-def parse_blackrock(path: Path):
+def parse_blackrock(files: dict[str, Path]):
     import openpyxl
-    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    wb = openpyxl.load_workbook(files["blackrock"], data_only=True, read_only=True)
     ws = next((w for w in wb.worksheets if w.title.strip().startswith("Starting point")), None)
     if ws is None:
         raise RuntimeError("BlackRock: 'Starting point' sheet not found")
     # build {(currency, asset): 10yr value}  -- col A=currency, C=asset, G=10yr return
     table = {}
-    as_of = None
+    as_of = edition = None
+    header_ok = False
     for r in ws.iter_rows(min_row=1, values_only=True):
-        if as_of is None and r and isinstance(r[0], str) and "data as of" in r[0].lower():
-            m = re.search(r"data as of (.+)$", r[0], re.I)
-            if m:
-                as_of = m.group(1).strip()
-        if not r or len(r) < 7:
+        if not r:
             continue
+        if as_of is None and isinstance(r[0], str) and "data as of" in r[0].lower():
+            # e.g. "November 2026, data as of 30 September 2026"
+            m = re.search(r"^(.*?),?\s*data as of (.+)$", r[0].strip(), re.I)
+            if m:
+                edition, as_of = m.group(1).strip() or None, m.group(2).strip()
+        if len(r) < 7:
+            continue
+        if isinstance(r[0], str) and r[0].strip() == "Currency":
+            # guard the column layout: C=Asset, G=10 year
+            header_ok = str(r[2]).strip() == "Asset" and str(r[6]).strip() == "10 year"
         cur, asset, g = r[0], r[2], r[6]
         if isinstance(cur, str) and isinstance(asset, str) and isinstance(g, (int, float)):
             table[(cur.strip(), asset.strip())] = round(g * 100, 2)
+    if not header_ok:
+        raise RuntimeError("BlackRock: header row changed (expected Asset in col C, '10 year' in col G)")
     result = {}
     for cur, m in BLACKROCK_MAP.items():
         result[cur] = {}
-        cur_label = cur.upper()
         for bucket, asset in m.items():
-            val = table.get((cur_label, asset))
-            result[cur][bucket] = {"value": val, "proxy": asset}
-    return result, _norm_date(as_of)
+            if asset is None:
+                result[cur][bucket] = {"value": None, "proxy": NULL_NOTE["blackrock"]}
+                continue
+            val = table.get((cur.upper(), asset))
+            proxy = asset if val is not None else (
+                f"{asset}: not published for this currency in the current edition")
+            result[cur][bucket] = {"value": val, "proxy": proxy}
+    publication = f"Capital Market Assumptions ({edition})" if edition else None
+    return result, _norm_date(as_of), publication
 
 
-def parse_jpm(usd_path: Path, eur_path: Path):
-    texts = {"usd": pdf_text(usd_path), "eur": pdf_text(eur_path)}
-    as_of = find_date(texts["usd"], [r"data as of ([A-Za-z]+ \d{1,2}, \d{4})"])
-    # Each return row is: [section?] LABEL  Compound2025 Arithmetic2026 Volatility Compound2026 ...corr
-    # We want the 4th number (Compound 2026). The same labels reappear as
-    # correlation-matrix column headers indented ~250 chars with only corr values
-    # after them, so we require the label near the line start (idx<=30) and
-    # immediately preceded by a space (rejects 'World ex-Euro...' for 'Euro...').
-    tail4 = re.compile(r" +(-?\d+\.\d+) +(-?\d+\.\d+) +(-?\d+\.\d+) +(-?\d+\.\d+)")
+def parse_jpm(files: dict[str, Path]):
+    """Per-currency CSV: col A section, col B asset, then
+    'Compound Return <Y> (%)', 'Arithmetic Return <Y> (%)', 'Annualized Volatility (%)',
+    'Compound Return <Y-1> (%)' (prior edition, for reference), then the correlation matrix.
+    We take the current-edition compound return and read the edition year from the header."""
     result = {}
+    edition = None
     for cur, mp in JPM_MAP.items():
-        lines = texts[cur].splitlines() if cur in texts else []
+        with open(files[f"jpm_{cur}"], newline="", encoding="iso-8859-1") as fh:
+            rows = list(csv.reader(fh))
+        header = [c.strip() for c in rows[0]]
+        m_c = re.fullmatch(r"Compound Return (\d{4}) \(%\)", header[2])
+        m_a = re.fullmatch(r"Arithmetic Return (\d{4}) \(%\)", header[3])
+        if not (m_c and m_a and m_c.group(1) == m_a.group(1)):
+            raise RuntimeError(f"JPM {cur}: unexpected header {header[:6]}")
+        year = int(m_c.group(1))
+        if edition is None:
+            edition = year
+        elif year != edition:
+            raise RuntimeError(f"JPM: mixed editions across currency files ({edition} vs {year})")
+        table = {r[1].strip(): r for r in rows[1:] if len(r) > 4 and r[1].strip()}
         result[cur] = {}
         for bucket, label in mp.items():
             if label is None:
-                result[cur][bucket] = {"value": None, "proxy": "no public CHF matrix"}
+                result[cur][bucket] = {"value": None, "proxy": NULL_NOTE["jpmorgan"]}
                 continue
-            val = None
-            for ln in lines:
-                idx = ln.find(label)
-                if idx == -1 or idx > 30 or (idx > 0 and ln[idx - 1] != " "):
-                    continue
-                m = tail4.match(ln[idx + len(label):])
-                if m:
-                    val = float(m.group(4))
-                    break
-            result[cur][bucket] = {"value": val, "proxy": label}
-    return result, _norm_date(as_of)
+            r = table.get(label)
+            if r is None:
+                result[cur][bucket] = {"value": None, "proxy": f"{label}: not in the current matrix"}
+                continue
+            compound, arithmetic = float(r[2]), float(r[3])
+            # A compound return can never exceed its arithmetic counterpart; if it does
+            # we are reading the wrong column (e.g. the prior-edition reference column).
+            if compound > arithmetic + 0.05:
+                raise RuntimeError(
+                    f"JPM {cur} '{label}': compound {compound} > arithmetic {arithmetic} - column layout changed")
+            result[cur][bucket] = {"value": round(compound, 2), "proxy": label}
+    # LTCMA data is always as of 30 September of the year before the edition year
+    # (the "2027" edition was published in autumn 2026 on 30 Sep 2026 data).
+    as_of = f"{edition - 1}-09-30"
+    publication = f"{edition} Long-Term Capital Market Assumptions ({_ordinal(edition - 1996)} edition)"
+    return result, as_of, publication
 
 
-def parse_ssga(path: Path):
+def parse_ssga(files: dict[str, Path]):
     # Coordinate-based: anchor on the row label, then read the 3rd numeric column
     # (Long term, 10+ years) by y-row. Robust across PDF text-tool versions, unlike
     # a -layout line heuristic (poppler vs xpdf serialize the equity rows differently).
     import fitz
 
-    doc = fitz.open(path)
+    doc = fitz.open(files["ssga"])
     full_text = "".join(p.get_text() for p in doc)
-    as_of = find_date(full_text, [r"As of (March \d{1,2}, \d{4})", r"as of (\w+ \d{1,2}, \d{4})"])
+    as_of = find_date(full_text, [r"as of ([A-Za-z]+ \d{1,2}, \d{4})"])
+    m_q = re.search(r"\bQ([1-4]) (20\d\d)\b", full_text)
+    publication = f"Long-Term Asset Class Forecasts (Q{m_q.group(1)} {m_q.group(2)})" if m_q else None
     floatre = re.compile(r"^-?\d+\.\d+$")
     pages_words = [p.get_text("words") for p in doc]  # (x0,y0,x1,y1,text,block,line,word)
 
@@ -395,11 +478,13 @@ def parse_ssga(path: Path):
         result[cur] = {}
         for bucket, anchor in mp.items():
             if anchor is None:
-                result[cur][bucket] = {"value": None, "proxy": "no native line in this currency"}
+                result[cur][bucket] = {"value": None, "proxy": NULL_NOTE["ssga"]}
             else:
                 result[cur][bucket] = {"value": row_value(anchor), "proxy": anchor}
-    return result, _norm_date(as_of)
+    return result, _norm_date(as_of), publication
 
+
+PARSERS = {"blackrock": parse_blackrock, "jpmorgan": parse_jpm, "ssga": parse_ssga}
 
 _MONTHS = {m: i for i, m in enumerate(
     ["january", "february", "march", "april", "may", "june", "july",
@@ -427,33 +512,36 @@ def _norm_date(raw: str | None) -> str | None:
 # Assemble + validate
 # ---------------------------------------------------------------------------
 
-def validate(provider: str, returns: dict) -> list[str]:
-    warnings = []
+def validate(provider: str, returns: dict) -> tuple[list[str], list[str]]:
+    """Returns (errors, notes). Errors: missing bucket, out-of-range value, or a
+    mapped row that has disappeared. Notes: tolerated gaps (OPTIONAL_CELLS)."""
+    errors, notes = [], []
     for cur, buckets in returns.items():
         for b in BUCKETS:
             cell = buckets.get(b)
             if cell is None:
-                warnings.append(f"{provider}.{cur}.{b}: MISSING bucket")
+                errors.append(f"{provider}.{cur}.{b}: MISSING bucket")
                 continue
             v = cell["value"]
             if v is None:
-                # Expected nulls: SSGA EUR/Japan gaps; JPM & SSGA have no CHF data
-                if provider == "ssga" and (cur == "eur" or b == "equity_japan"):
+                if MAPS[provider][cur][b] is None:
+                    continue                                   # permanent, expected gap
+                if (provider, cur, b) in OPTIONAL_CELLS:
+                    notes.append(f"{provider}.{cur}.{b}: not published ({cell['proxy']})")
                     continue
-                if cur == "chf" and provider in ("jpmorgan", "ssga"):
-                    continue
-                warnings.append(f"{provider}.{cur}.{b}: null (proxy='{cell['proxy']}')")
+                errors.append(f"{provider}.{cur}.{b}: unexpected null (proxy='{cell['proxy']}')")
             elif not (VALID_RANGE[0] <= v <= VALID_RANGE[1]):
-                warnings.append(f"{provider}.{cur}.{b}: {v} out of range {VALID_RANGE}")
-    return warnings
+                errors.append(f"{provider}.{cur}.{b}: {v} out of range {VALID_RANGE}")
+    return errors, notes
 
 
 def main():
     ap = argparse.ArgumentParser(description="Refresh CMA benchmark snapshot")
     ap.add_argument("--source-dir", type=Path, help="use pre-downloaded files instead of fetching")
-    ap.add_argument("--cache-dir", type=Path, default=REPO_ROOT / ".cache" / "benchmarks")
+    ap.add_argument("--cache-dir", type=Path, default=REPO_ROOT / ".cache" / "benchmarks",
+                    help="where downloads are written")
     ap.add_argument("--out", type=Path, default=OUT_PATH)
-    ap.add_argument("--force", action="store_true", help="re-download even if cached")
+    ap.add_argument("--force", action="store_true", help="deprecated no-op (downloads are always fresh)")
     ap.add_argument("--dry-run", action="store_true", help="print summary, do not write")
     ap.add_argument("--today", help="ISO date stamp for 'generated' (default: today)")
     args = ap.parse_args()
@@ -462,27 +550,40 @@ def main():
         datetime.strptime(args.today, "%Y-%m-%d").date() if args.today else date.today()
     )
 
-    print("Fetching sources...")
-    f = {k: get_file(k, args.source_dir, args.cache_dir, args.force, today) for k in SOURCES}
+    prev = None
+    if args.out.exists():
+        try:
+            prev = json.loads(args.out.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            prev = None
 
-    print("Parsing...")
-    bl, bl_date = parse_blackrock(f["blackrock"])
-    jp, jp_date = parse_jpm(f["jpm_usd"], f["jpm_eur"])
-    ss, ss_date = parse_ssga(f["ssga"])
+    # Refresh each provider independently so one broken source cannot block the others.
+    providers, failures = {}, {}
+    all_errors, all_notes = [], []
+    print("Refreshing providers...")
+    for key, parser in PARSERS.items():
+        try:
+            files = {k: get_file(k, args.source_dir, args.cache_dir, today)
+                     for k in PROVIDER_SOURCES[key]}
+            returns, as_of, publication = parser(files)
+            meta = dict(PROVIDER_META[key])
+            if publication:
+                meta["publication"] = publication
+            meta["as_of"] = as_of or "unknown"
+            meta["returns"] = returns
+            errors, notes = validate(key, returns)
+            all_errors += errors
+            all_notes += notes
+            providers[key] = meta
+        except Exception as e:  # keep the previous block rather than lose the provider
+            failures[key] = f"{type(e).__name__}: {e}"
+            if prev and key in prev.get("providers", {}):
+                providers[key] = prev["providers"][key]
+                print(f"  !! {key} FAILED - keeping previous snapshot (as of {providers[key].get('as_of')})")
+            else:
+                raise
 
-    providers = {}
-    for key, returns, as_of in [("blackrock", bl, bl_date), ("jpmorgan", jp, jp_date), ("ssga", ss, ss_date)]:
-        meta = dict(PROVIDER_META[key])
-        meta["as_of"] = as_of or "unknown"
-        meta["returns"] = returns
-        providers[key] = meta
-
-    # validate
-    all_warnings = []
-    for key in providers:
-        all_warnings += validate(key, providers[key]["returns"])
-
-    # print summary table
+    # print summary table (USD)
     print("\n  bucket             | " + " | ".join(f"{k:>9}" for k in providers))
     print("  " + "-" * 56)
     for b in BUCKETS:
@@ -491,13 +592,25 @@ def main():
             v = providers[k]["returns"]["usd"][b]["value"]
             cells.append(f"{v:>9.2f}" if v is not None else f"{'--':>9}")
         print(f"  {b:18s} | " + " | ".join(cells))
-    print(f"\n  as_of: blackrock={providers['blackrock']['as_of']}  "
-          f"jpmorgan={providers['jpmorgan']['as_of']}  ssga={providers['ssga']['as_of']}")
+    print()
+    for k, p in providers.items():
+        stale = "  [STALE - refresh failed]" if k in failures else ""
+        print(f"  {k:9s} as_of {p['as_of']} | {p['publication']}{stale}")
 
-    if all_warnings:
-        print("\n  WARNINGS:")
-        for w in all_warnings:
+    if all_notes:
+        print("\n  NOTES (tolerated gaps):")
+        for n in all_notes:
+            print("   -", n)
+    if all_errors:
+        print("\n  VALIDATION ERRORS:")
+        for w in all_errors:
             print("   -", w)
+    if failures:
+        print("\n  PROVIDER FAILURES (previous data kept):")
+        for k, msg in failures.items():
+            print(f"   - {k}: {msg}")
+
+    exit_code = 2 if failures else (1 if all_errors else 0)
 
     doc = {
         "schema_version": 1,
@@ -511,25 +624,20 @@ def main():
 
     if args.dry_run:
         print("\n[dry-run] not writing.")
-        return 1 if any("out of range" in w or "MISSING" in w for w in all_warnings) else 0
+        return exit_code
 
     # Avoid a no-op PR: if only the 'generated' timestamp would change, keep the
     # previous one so the file stays byte-identical and CI opens no pull request.
-    if args.out.exists():
-        try:
-            prev = json.loads(args.out.read_text(encoding="utf-8"))
-            if {k: v for k, v in doc.items() if k != "generated"} == {
-                k: v for k, v in prev.items() if k != "generated"
-            }:
-                doc["generated"] = prev.get("generated", doc["generated"])
-                print("No data change (only timestamp) - preserving 'generated'.")
-        except (json.JSONDecodeError, OSError):
-            pass
+    if prev is not None and {k: v for k, v in doc.items() if k != "generated"} == {
+        k: v for k, v in prev.items() if k != "generated"
+    }:
+        doc["generated"] = prev.get("generated", doc["generated"])
+        print("\nNo data change (only timestamp) - preserving 'generated'.")
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8", newline="\n")
-    print(f"\nWrote {args.out.relative_to(REPO_ROOT)}")
-    return 1 if any("out of range" in w or "MISSING" in w for w in all_warnings) else 0
+    print(f"\nWrote {args.out}")
+    return exit_code
 
 
 if __name__ == "__main__":

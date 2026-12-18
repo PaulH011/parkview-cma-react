@@ -204,7 +204,8 @@ export function BenchmarkComparison({
           BlackRock &amp; J.P. Morgan returns are geometric; State Street is arithmetic (~0.5·σ²
           higher for equities). J.P. Morgan&apos;s horizon is 10–15y vs the tool&apos;s 10y.
           Figures are nominal; non-base-currency bonds are currency-hedged, and State Street
-          equities are local-currency (no FX) with no standalone Japan line.
+          equities are local-currency (no FX). Neither BlackRock nor State Street currently
+          publishes a standalone Japan equity line.
         </p>
         <p>
           Each cell maps to the closest provider proxy. Mapped via{' '}

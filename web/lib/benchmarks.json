@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated": "2026-07-30",
+  "generated": "2026-12-18",
   "disclaimer": "Public CMAs mapped to Parkview's 10 buckets via the closest provider proxy. Bases differ (geometric vs arithmetic, 10y vs 10-15y, nominal, hedging, FX) - see each provider's notes/return_basis before comparing.",
   "buckets": [
     "liquidity",
@@ -17,137 +17,137 @@
   "providers": {
     "blackrock": {
       "name": "BlackRock Investment Institute",
-      "publication": "Capital Market Assumptions",
+      "publication": "Capital Market Assumptions (November 2026)",
       "horizon": "10y",
       "return_basis": "geometric",
       "fees": "gross",
       "source_url": "https://www.blackrock.com/blk-inst-c-assets/images/tools/blackrock-investment-institute/cma/blackrock-capital-market-assumptions.xlsx",
-      "notes": "Nominal. Non-USD bond figures are currency-hedged; equities unhedged. Uses the 'Starting point' base-case tab (ignores scenario tabs).",
-      "as_of": "2026-03-31",
+      "notes": "Nominal. Non-base-currency bond figures are currency-hedged; equities unhedged. Uses the 'Starting point' base-case tab (ignores scenario and post-tax tabs). No pre-tax Japan large-cap line is published for USD/EUR/CHF.",
+      "as_of": "2026-09-30",
       "returns": {
         "usd": {
           "liquidity": {
-            "value": 3.59,
+            "value": 4.34,
             "proxy": "US cash"
           },
           "bonds_global": {
-            "value": 4.63,
+            "value": 5.51,
             "proxy": "US government (all maturities)"
           },
           "bonds_hy": {
-            "value": 6.46,
+            "value": 7.21,
             "proxy": "US high yield"
           },
           "bonds_em": {
-            "value": 6.02,
+            "value": 6.8,
             "proxy": "USD EM debt"
           },
           "inflation_linked": {
-            "value": 5.04,
+            "value": 5.9,
             "proxy": "US inflation-linked government"
           },
           "equity_us": {
-            "value": 8.47,
+            "value": 9.77,
             "proxy": "US large cap equities"
           },
           "equity_europe": {
-            "value": 8.05,
+            "value": 8.11,
             "proxy": "Europe large cap equities"
           },
           "equity_japan": {
-            "value": 8.85,
-            "proxy": "Japan large cap equities"
+            "value": null,
+            "proxy": "Japan large cap equities: not published for this currency in the current edition"
           },
           "equity_em": {
-            "value": 7.27,
+            "value": 10.17,
             "proxy": "Emerging large cap equities"
           },
           "absolute_return": {
-            "value": 9.21,
+            "value": 9.79,
             "proxy": "Hedge funds (global)"
           }
         },
         "eur": {
           "liquidity": {
-            "value": 2.47,
+            "value": 2.63,
             "proxy": "EMU cash"
           },
           "bonds_global": {
-            "value": 3.78,
+            "value": 4.47,
             "proxy": "EMU treasury bonds"
           },
           "bonds_hy": {
-            "value": 5.03,
+            "value": 5.15,
             "proxy": "Global high yield bonds"
           },
           "bonds_em": {
-            "value": 4.69,
+            "value": 4.9,
             "proxy": "USD EM debt"
           },
           "inflation_linked": {
-            "value": 3.87,
+            "value": 4.27,
             "proxy": "EMU index-linked treasuries"
           },
           "equity_us": {
-            "value": 7.34,
+            "value": 8.17,
             "proxy": "US large cap equities"
           },
           "equity_europe": {
-            "value": 6.92,
+            "value": 6.53,
             "proxy": "Europe large cap equities"
           },
           "equity_japan": {
-            "value": 7.71,
-            "proxy": "Japan large cap equities"
+            "value": null,
+            "proxy": "Japan large cap equities: not published for this currency in the current edition"
           },
           "equity_em": {
-            "value": 6.17,
+            "value": 8.57,
             "proxy": "Emerging large cap equities"
           },
           "absolute_return": {
-            "value": 8.09,
+            "value": 8.21,
             "proxy": "Hedge funds (global)"
           }
         },
         "chf": {
           "liquidity": {
-            "value": 0.65,
+            "value": 0.9,
             "proxy": "Swiss cash"
           },
           "bonds_global": {
-            "value": -0.16,
+            "value": -0.11,
             "proxy": "Swiss government bonds"
           },
           "bonds_hy": {
-            "value": 3.21,
+            "value": 3.42,
             "proxy": "Global high yield bonds"
           },
           "bonds_em": {
-            "value": 2.87,
+            "value": 3.17,
             "proxy": "USD EM debt"
           },
           "inflation_linked": {
-            "value": 1.75,
+            "value": 2.21,
             "proxy": "Developed inflation-linked bonds"
           },
           "equity_us": {
-            "value": 7.34,
+            "value": 8.01,
             "proxy": "US large cap equities"
           },
           "equity_europe": {
-            "value": 6.92,
+            "value": 6.37,
             "proxy": "Europe large cap equities"
           },
           "equity_japan": {
-            "value": 7.71,
-            "proxy": "Japan large cap equities"
+            "value": null,
+            "proxy": "Japan large cap equities: not published for this currency in the current edition"
           },
           "equity_em": {
-            "value": 6.16,
+            "value": 8.41,
             "proxy": "Emerging large cap equities"
           },
           "absolute_return": {
-            "value": 8.09,
+            "value": 8.05,
             "proxy": "Hedge funds (global)"
           }
         }
@@ -155,175 +155,175 @@
     },
     "jpmorgan": {
       "name": "J.P. Morgan Asset Management",
-      "publication": "2026 Long-Term Capital Market Assumptions (30th edition)",
+      "publication": "2027 Long-Term Capital Market Assumptions (31st edition)",
       "horizon": "10-15y",
       "return_basis": "geometric",
       "fees": "gross (alternatives net of manager fees)",
-      "source_url": "https://am.jpmorgan.com/us/en/asset-management/institutional/insights/portfolio-insights/ltcma/",
-      "notes": "Nominal compound (2026) returns. Horizon is 10-15y (longer than our 10y). Non-base-currency assets are currency-hedged in the EUR matrix.",
-      "as_of": "2025-09-30",
+      "source_url": "https://am.jpmorgan.com/us/en/asset-management/institutional/insights/portfolio-insights/ltcma/interactive-assumptions-matrices/",
+      "notes": "Nominal compound returns from the interactive assumptions matrices. Horizon is 10-15y (longer than our 10y). In the EUR and CHF matrices, non-base-currency fixed income and hedge funds are currency-hedged; equities unhedged.",
+      "as_of": "2026-09-30",
       "returns": {
         "usd": {
           "liquidity": {
-            "value": 3.1,
+            "value": 3.2,
             "proxy": "U.S. Cash"
           },
           "bonds_global": {
-            "value": 4.6,
+            "value": 5.6,
             "proxy": "U.S. Aggregate Bonds"
           },
           "bonds_hy": {
-            "value": 6.1,
+            "value": 6.6,
             "proxy": "U.S. High Yield Bonds"
           },
           "bonds_em": {
-            "value": 5.8,
+            "value": 6.5,
             "proxy": "Emerging Markets Sovereign Debt"
           },
           "inflation_linked": {
-            "value": 4.1,
+            "value": 5.1,
             "proxy": "TIPS"
           },
           "equity_us": {
-            "value": 6.7,
+            "value": 7.5,
             "proxy": "U.S. Large Cap"
           },
           "equity_europe": {
-            "value": 8.5,
+            "value": 8.1,
             "proxy": "Euro Area Large Cap"
           },
           "equity_japan": {
-            "value": 9.0,
+            "value": 9.1,
             "proxy": "Japanese Equity"
           },
           "equity_em": {
-            "value": 7.2,
+            "value": 7.1,
             "proxy": "Emerging Markets Equity"
           },
           "absolute_return": {
-            "value": 4.9,
+            "value": 6.7,
             "proxy": "Diversified Hedge Funds"
           }
         },
         "eur": {
           "liquidity": {
-            "value": 2.4,
+            "value": 2.6,
             "proxy": "Euro Cash"
           },
           "bonds_global": {
-            "value": 3.1,
+            "value": 4.2,
             "proxy": "Euro Government Bonds"
           },
           "bonds_hy": {
-            "value": 5.4,
+            "value": 6.1,
             "proxy": "U.S. High Yield Bonds hedged"
           },
           "bonds_em": {
-            "value": 5.1,
+            "value": 6.0,
             "proxy": "Emerging Markets Sovereign Debt hedged"
           },
           "inflation_linked": {
-            "value": 3.3,
+            "value": 4.5,
             "proxy": "Euro Govt Inflation-Linked Bonds"
           },
           "equity_us": {
-            "value": 5.5,
+            "value": 7.0,
             "proxy": "U.S. Large Cap"
           },
           "equity_europe": {
-            "value": 7.3,
+            "value": 7.6,
             "proxy": "Euro Area Large Cap"
           },
           "equity_japan": {
-            "value": 7.8,
+            "value": 8.6,
             "proxy": "Japanese Equity"
           },
           "equity_em": {
-            "value": 6.0,
+            "value": 6.6,
             "proxy": "Emerging Markets Equity"
           },
           "absolute_return": {
-            "value": 4.2,
+            "value": 6.1,
             "proxy": "Diversified Hedge Funds hedged"
           }
         },
         "chf": {
           "liquidity": {
-            "value": null,
-            "proxy": "no public CHF matrix"
+            "value": 1.1,
+            "proxy": "Swiss Cash"
           },
           "bonds_global": {
-            "value": null,
-            "proxy": "no public CHF matrix"
+            "value": 0.5,
+            "proxy": "Swiss Government Bonds"
           },
           "bonds_hy": {
-            "value": null,
-            "proxy": "no public CHF matrix"
+            "value": 4.6,
+            "proxy": "U.S. High Yield Bonds hedged"
           },
           "bonds_em": {
-            "value": null,
-            "proxy": "no public CHF matrix"
+            "value": 4.4,
+            "proxy": "Emerging Markets Sovereign Debt hedged"
           },
           "inflation_linked": {
             "value": null,
-            "proxy": "no public CHF matrix"
+            "proxy": "no comparable line in this currency's matrix"
           },
           "equity_us": {
-            "value": null,
-            "proxy": "no public CHF matrix"
+            "value": 6.6,
+            "proxy": "U.S. Large Cap"
           },
           "equity_europe": {
-            "value": null,
-            "proxy": "no public CHF matrix"
+            "value": 7.2,
+            "proxy": "Euro Area Large Cap"
           },
           "equity_japan": {
-            "value": null,
-            "proxy": "no public CHF matrix"
+            "value": 8.2,
+            "proxy": "Japanese Equity"
           },
           "equity_em": {
-            "value": null,
-            "proxy": "no public CHF matrix"
+            "value": 6.2,
+            "proxy": "Emerging Markets Equity"
           },
           "absolute_return": {
-            "value": null,
-            "proxy": "no public CHF matrix"
+            "value": 4.6,
+            "proxy": "Diversified Hedge Funds hedged"
           }
         }
       }
     },
     "ssga": {
       "name": "State Street Investment Management",
-      "publication": "Long-Term Asset Class Forecasts (Q2 2026)",
+      "publication": "Long-Term Asset Class Forecasts (Q4 2026)",
       "horizon": "10y+",
       "return_basis": "arithmetic",
       "fees": "gross",
       "source_url": "https://www.ssga.com/us/en/institutional/capabilities/multi-asset-solutions/asset-class-forecasts",
-      "notes": "ARITHMETIC averages (~0.5*sigma^2 above geometric for equities), gross of fees, LOCAL-currency (no FX translation). No standalone Japan equity. EUR coverage partial.",
-      "as_of": "2026-03-31",
+      "notes": "ARITHMETIC averages (~0.5*sigma^2 above geometric for equities), gross of fees, LOCAL-currency (no FX translation). No standalone Japan equity. EUR coverage partial; no CHF lines.",
+      "as_of": "2026-09-30",
       "returns": {
         "usd": {
           "liquidity": {
-            "value": 3.0,
+            "value": 3.2,
             "proxy": "US Cash"
           },
           "bonds_global": {
-            "value": 4.4,
+            "value": 5.3,
             "proxy": "US Government Bond"
           },
           "bonds_hy": {
-            "value": 5.5,
+            "value": 6.2,
             "proxy": "US High Yield Bond"
           },
           "bonds_em": {
-            "value": 6.6,
+            "value": 6.4,
             "proxy": "Emerging Markets Bonds"
           },
           "inflation_linked": {
-            "value": 3.7,
+            "value": 4.8,
             "proxy": "US TIPS Bond"
           },
           "equity_us": {
-            "value": 6.8,
+            "value": 6.7,
             "proxy": "US Large Cap"
           },
           "equity_europe": {
@@ -339,21 +339,21 @@
             "proxy": "Emerging Markets (EM)"
           },
           "absolute_return": {
-            "value": 4.7,
+            "value": 4.9,
             "proxy": "Hedge Funds"
           }
         },
         "eur": {
           "liquidity": {
-            "value": 2.1,
+            "value": 2.4,
             "proxy": "EMU Cash"
           },
           "bonds_global": {
-            "value": 3.4,
+            "value": 4.1,
             "proxy": "Euro Government Bonds"
           },
           "bonds_hy": {
-            "value": 5.0,
+            "value": 5.4,
             "proxy": "Euro High Yield Bonds"
           },
           "bonds_em": {
