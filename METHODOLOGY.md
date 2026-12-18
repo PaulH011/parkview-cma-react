@@ -67,7 +67,7 @@ For each asset class the engine produces:
 `base_currency ∈ {'usd', 'eur', 'chf'}`. Affects:
 - Liquidity uses the base-region T-Bill directly (US, Eurozone, or Switzerland)
 - Inflation Linked switches between USD-TIPS and EUR-ILB regime inputs. **Not offered in CHF base** — Switzerland has no domestic linker market; the engine omits the asset class from CHF results entirely.
-- Bonds Global switches between USD-Treasury/Global-Agg, Bund/EUR-Sovereign, and Swiss-Confederation (Eidgenossen) regime inputs
+- Bonds Global switches between US Treasury, euro area government and Swiss-Confederation (Eidgenossen) regime inputs
 - Absolute Return uses the base-region T-Bill as the risk-free leg
 - All other assets (Bonds HY, EM HC, all 4 equities) get an additive **FX adjustment** to translate their native-currency return into the base currency. In CHF base this includes **Equity Europe** (EUR is foreign to a CHF investor), so all four FX pairs are active: CHF→USD, CHF→EUR, CHF→JPY, CHF→EM.
 
@@ -93,24 +93,24 @@ Nothing in the expected-return calculation reads it. Changing an income input (a
 
 Rules:
 - **Not FX-adjusted.** `_apply_fx_to_result` passes `income_return` through unchanged, so an asset's income is the same in every base currency. The FX adjustment is capital return.
-- **Can exceed the nominal return.** The capital return is then negative: expected credit losses (HY 6.85% coupon vs 6.02% total), or pull-to-par on bonds priced above par (CHF government: 0.99% coupon vs 0.40% yield).
+- **Can exceed the nominal return.** The capital return is then negative: expected credit losses (HY 6.85% coupon vs 6.69% total), or pull-to-par on bonds priced above par (CHF government: 0.99% coupon vs 0.50% yield).
 - **Inflation-linked**: the inflation uplift accrues to principal and is capital return; only the real coupon is income.
 - **Equities**: cash dividends only. GK net buyback yield is capital return.
 - For bonds the coupon is reported in `inputs_used['income_coupon_rate']` with its provenance tag.
 
-Coupon defaults were read from the pages of index-tracking funds on 16-17 Dec 2026 (see §14.2-14.5):
+Coupon defaults were read from the pages of index-tracking funds on 17 Dec 2026, together with the yield, duration and maturity of the same index (see §14.2-14.5):
 
 | Bucket | Default | Reference index | Read from |
 |---|---|---|---|
-| Bonds Global USD | 3.32 | ICE US Treasury Core Bond Index | iShares U.S. Treasury Bond ETF (GOVT), "Weighted Avg Coupon", 16 Dec 2026 |
-| Bonds Global EUR | 2.39 | Bloomberg Euro Treasury Bond Index | iShares Core € Govt Bond UCITS ETF, "Weighted Avg Coupon", 16 Dec 2026 |
-| Bonds Global CHF | 0.99 | SBI Domestic Government 7-15 | iShares Swiss Domestic Government Bond 7-15 ETF (CH), "Weighted Avg Coupon", 17 Dec 2026 |
-| Bonds HY | 6.85 | ICE BofA US High Yield Index | SPDR Portfolio High Yield Bond ETF (SPHY), index "Average Coupon", 17 Dec 2026 |
-| Bonds EM | 5.63 | J.P. Morgan EMBI Global Diversified Core | iShares J.P. Morgan USD Emerging Markets Bond ETF (EMB), "Weighted Avg Coupon", 16 Dec 2026 |
-| Inflation Linked USD | 1.40 | Bloomberg 1-10 Year U.S. Government Inflation-Linked Bond Index | SPDR Bloomberg 1-10 Year TIPS ETF (TIPX), index "Average Coupon", 17 Dec 2026 |
-| Inflation Linked EUR | 1.02 | Bloomberg Euro Government Inflation-Linked Bond Index | iShares € Inflation Linked Govt Bond UCITS ETF (IBCI), "Weighted Avg Coupon", 16 Dec 2026 |
+| Bonds Global USD | 3.31 | ICE US Treasury Core Bond Index | iShares U.S. Treasury Bond ETF (GOVT), "Weighted Avg Coupon" |
+| Bonds Global EUR | 2.39 | Bloomberg Euro Treasury Bond Index | iShares Core € Govt Bond UCITS ETF, "Weighted Avg Coupon" |
+| Bonds Global CHF | 0.99 | SBI Domestic Government 7-15 | iShares Swiss Domestic Government Bond 7-15 ETF (CH), "Weighted Avg Coupon" |
+| Bonds HY | 6.85 | ICE BofA US High Yield Index | SPDR Portfolio High Yield Bond ETF (SPHY), index "Average Coupon" |
+| Bonds EM | 5.63 | J.P. Morgan EMBI Global Diversified Core | iShares J.P. Morgan USD Emerging Markets Bond ETF (EMB), "Weighted Avg Coupon" |
+| Inflation Linked USD | 1.40 | Bloomberg 1-10 Year U.S. Government Inflation-Linked Bond Index | SPDR Bloomberg 1-10 Year TIPS ETF (TIPX), index "Average Coupon" |
+| Inflation Linked EUR | 1.02 | Bloomberg Euro Government Inflation-Linked Bond Index | iShares € Inflation Linked Govt Bond UCITS ETF (IBCI), "Weighted Avg Coupon" |
 
-Proxy choices: no all-maturity Swiss government fund was found, so the CHF default uses the 7-15 year bucket (effective duration 9.75, against the 9.0 duration assumption). The USD linker default uses the 1-10 year TIPS index (duration 4.24) to match the 4.3 duration assumption; the all-maturity TIPS index coupon is 1.38.
+Proxy choices: no fund page for the all-maturity Swiss government index was found, so the CHF bucket uses the 7-15 year index for every figure. The USD linker bucket uses the 1-10 year TIPS index; the all-maturity TIPS index (iShares TIP) has a coupon of 1.33, a duration of 6.17 and a maturity of 7.02.
 
 ---
 
@@ -370,70 +370,57 @@ E[Real Return]    = E[Nominal Return] − inflation_forecast
 
 (Inflation Linked overrides this — see §9.)
 
+Three rules hold for every bond bucket:
+
+1. **The current term premium is derived, never an input.** It is what the observed index yield pays above the expected short rate (§5.1). A change to `current_yield` or to the T-Bill forecast therefore changes the term premium, and with it the carry, the roll and the valuation.
+2. **One path per variable.** The term premium closes the gap to its fair value by 3% a month. The carry (§5.1), the roll (§5.2) and the valuation (§5.3) all read from that single path.
+3. **The roll uses the index's own maturity.** `current_yield`, `duration`, `maturity` and `coupon_rate` describe one reference index, and `fair_term_premium` is the fair premium at that index's maturity.
+
 ### 5.1 Average Yield over horizon
 
 ```
-implied_TP = current_yield − tbill_forecast
+current_TP = current_yield − tbill_forecast
              (HY: current_yield − tbill_forecast − credit_spread, because the
               HY yield also carries the credit spread — see §7)
-
-If current_yield is OVERRIDE and current_term_premium is NOT OVERRIDE:
-    effective_current_TP = implied_TP
-    # NOTE: fair_term_premium is NOT modified by this branch — it
-    # retains whatever default or override value it had. This means
-    # if a user overrides only current_yield, the implied current TP
-    # will mean-revert toward the unchanged fair_TP over the horizon.
-    # For HY, overriding current_yield to (say) 9% gives implied
-    # current_TP = 9.00 − 4.02 − 2.60 = 2.38%, while fair_TP stays at
-    # its default 1.00% → the TP reverts down toward fair over the horizon.
-Else:
-    effective_current_TP = current_term_premium  (default or override)
-
-reversion_speed = abs(MEAN_REVERSION_PARAMS['bond_term_premium_bounds'][0])
-                = abs(−1.0) = 1.0
-
-avg_TP over horizon (years = 10):
-    total = 0
-    value = effective_current_TP
-    For year in 1..10:
-        total += value
-        value = value + reversion_speed × (fair_TP − value)
-    avg_TP = total / 10
+             (EM: tbill_forecast is US E[T-Bill] + 2% — see §8)
 ```
 
-With `reversion_speed = 1.0`, after the first iteration `value = fair_TP`, so the closed-form is:
+`current_TP` is always computed this way (source tag `computed`). A `current_term_premium` value sent in an override payload is ignored.
+
+The term premium path, in months `m = 0 .. 119`:
 
 ```
-avg_TP = (effective_current_TP + fair_TP × 9) / 10
-```
+k       = MEAN_REVERSION_PARAMS['bond_term_premium_monthly_reversion'] = 0.03
+N       = horizon × 12 = 120
+gap(m)  = (current_TP − fair_TP) × (1 − k)^m
+TP(m)   = fair_TP + gap(m)
 
-```
+reversion_fraction R = 1 − (1 − k)^N = 1 − 0.97^120 = 0.97414    (share of the gap closed after 10 years)
+avg_gap_weight     W = (1/N) × Σ (1 − k)^m = R / (N × k)
+                     = 0.97414 / 3.6 = 0.27059                    (average share of the gap still open)
+
+avg_TP    = fair_TP + W × (current_TP − fair_TP)
 avg_yield = tbill_forecast + avg_TP
 ```
 
-This is what shows as `yield` in the breakdown output.
+`avg_yield` is what shows as `yield` in the breakdown output. `W` is reported as `yield_avg_gap_weight` in `inputs_used`.
+
+Consequence: the T-Bill forecast is the model's 10-year average short rate. If it is raised with the yield unchanged, `current_TP` falls one for one: the carry rises with the T-Bill but the lower term premium implies rising yields and a valuation loss, so the two largely offset.
 
 ### 5.2 Roll Return
 
 ```
-maturity_years = 10
-slope          = current_term_premium / maturity_years
-roll_return    = slope × duration
+slope       = avg_TP / maturity          (maturity floored at 0.25 years)
+roll_return = slope × duration
 ```
 
-Note: uses `current_term_premium`, not the average.
+The term premium is assumed to build up in a straight line from zero at the short end to its full value at the index's average maturity, so `avg_TP / maturity` is the slope of the curve. It uses the **average** term premium, the same one that is earned as carry. `maturity` is a per-bucket input (default 10 if absent).
 
 ### 5.3 Valuation Return (term premium mean reversion)
 
 ```
-monthly_reversion       = 0.03
-reversion_fraction      = 1 − (1 − monthly_reversion)^(horizon × 12)
-                        = 1 − 0.97^120
-                        = 1 − 0.025860
-                        ≈ 0.97414
-reversion_fraction      = min(reversion_fraction, 1.0)
-
-expected_tp_change      = (fair_term_premium − current_term_premium) × reversion_fraction
+reversion_fraction      = 1 − (1 − 0.03)^(horizon × 12) = 0.97414     (R from §5.1, capped at 1.0)
+expected_tp_change      = (fair_term_premium − current_TP) × reversion_fraction
 valuation_return        = −duration × expected_tp_change / horizon
 ```
 
@@ -454,8 +441,8 @@ Annual figure, subtracted from yield-component-plus-roll-plus-valuation.
 **Asset class identifier**: `bonds_global`
 
 **Regime-based** (Q2 2026 change; CHF added Q3 2026): the engine selects between three parameter sets based on `base_currency`:
-- USD base → uses US Treasury / Global Aggregate USD-centric inputs and US macro region
-- EUR base → uses Bund / EUR sovereign aggregate inputs and Eurozone macro region
+- USD base → uses US Treasury index inputs and US macro region
+- EUR base → uses euro area government bond index inputs and Eurozone macro region
 - CHF base → uses Swiss Confederation (Eidgenossen) inputs and Switzerland macro region
 
 **No FX adjustment** is applied to Bonds Global. It is treated as a native-currency asset on both sides.
@@ -474,16 +461,23 @@ E[Real]    = E[Nominal] − inflation_forecast
 
 | Field | USD regime | EUR regime | CHF regime | Unit |
 |---|---|---|---|---|
-| `current_yield` | 4.60% | 3.00% | 0.40% | % |
-| `duration` | 8.0 | 7.5 | 9.0 | years |
-| `current_term_premium` | 0.81% | 0.40% | −0.20% | % |
-| `fair_term_premium` | 1.00% | 0.50% | 0.20% | % |
+| `current_yield` | 4.95% | 3.66% | 0.50% | % |
+| `duration` | 5.5 | 6.8 | 9.8 | years |
+| `maturity` | 7.5 | 8.5 | 10.3 | years |
+| `fair_term_premium` | 0.75% | 0.45% | 0.20% | % |
+| derived `current_TP` | 0.93% | 1.07% | −0.10% | % |
 
-CHF regime notes: 10y Eidgenosse ≈ 0.40% (Jul 2026); the SBI domestic government market is long-duration (~9–10y; the 7–15y segment ETF shows 10.2y effective duration). The Swiss curve is flat, so the current TP is slightly **negative** vs E[T-Bill] 0.60%, normalizing to a small positive fair TP.
+Reference indices (fund pages, 17 Dec 2026): USD = ICE US Treasury Core Bond Index (iShares GOVT: yield to maturity 4.95, effective duration 5.49, weighted average maturity 7.48). EUR = Bloomberg Euro Treasury Bond Index (iShares Core € Govt Bond: 3.66, 6.79, 8.53). CHF = SBI Domestic Government 7-15 (iShares: 0.50, 9.75, 10.27).
+
+`fair_term_premium` is the fair premium at the index maturity: the 10-year fair premium (1.00% USD, 0.50% EUR, 0.20% CHF) scaled by `maturity / 10` and rounded to 0.05. The CHF value is kept at 0.20.
+
+Notes:
+- **EUR**: the index holds all euro area governments, so its yield includes the spread of France, Italy and Spain over Germany. The model treats the whole 1.07% above E[T-Bill] as term premium and expects it to fall to 0.45%, which adds about +0.41% a year of valuation return. If that sovereign spread is regarded as permanent, raise `fair_term_premium`.
+- **CHF**: the Swiss curve is flat, so the current TP is slightly **negative** vs E[T-Bill] 0.60%, normalizing to a small positive fair TP.
 
 ### 6.3 Macro inputs consumed
 
-- `tbill_forecast` of the regime's macro region (US for USD, Eurozone for EUR)
+- `tbill_forecast` of the regime's macro region (US for USD, Eurozone for EUR, Switzerland for CHF)
 - `inflation_forecast` of the regime's macro region (for real-return derivation)
 
 ### 6.4 Override paths
@@ -505,6 +499,9 @@ Always uses **US** macro (T-Bill and inflation) regardless of base currency. FX 
 ```
 hy_reversion_fraction = 0.5     (50% reversion over horizon, NOT the 97.41% used by TP)
 
+# Term premium: what is left of the yield after the T-Bill and the credit spread
+current_TP = current_yield − tbill_forecast − credit_spread
+
 # Credit spread path: straight line from the current spread to
 # current + 0.5 × (fair − current) at the end of the horizon
 
@@ -522,9 +519,11 @@ E[Nominal] = base_compute_return + spread_valuation
 E[Real]    = E[Nominal] − US inflation_forecast
 ```
 
-The same spread path drives both HY-specific terms: its **average** level is the spread earned as carry (reported inside the `yield` component, with the sub-value `avg_credit_spread`), and its **change** is the spread valuation. With the default duration of 3 years a widening spread costs price up front but is more than earned back through higher carry over the 10-year horizon.
+The same spread path drives both HY-specific terms: its **average** level is the spread earned as carry (reported inside the `yield` component, with the sub-value `avg_credit_spread`), and its **change** is the spread valuation. With a duration of about 3 years a widening spread costs price up front but is more than earned back through higher carry over the 10-year horizon.
 
-Because the HY yield carries the credit spread, the term premium implied by an overridden `current_yield` (§5.1) is `current_yield − tbill_forecast − credit_spread`.
+Each variable has one path. The term premium follows the 3%-a-month path of §5.1. The credit spread follows its own path (a straight line that closes half of the gap), because spreads cycle around their average instead of settling at it; that one path sets both the spread carry and the spread valuation.
+
+`current_yield` is the index **yield to worst** and `credit_spread` its **option-adjusted spread**, so the derived term premium (0.89% at the defaults) is the reward for interest-rate risk at the index's short maturity (4.6 years).
 
 The HY model's `valuation_return` component (from §5.3) is the **sum** of TP-valuation and credit-spread-valuation, both stored under the `valuation` key in the breakdown.
 
@@ -532,14 +531,17 @@ The HY model's `valuation_return` component (from §5.3) is the **sum** of TP-va
 
 | Field | Default | Unit |
 |---|---|---|
-| `current_yield` | 7.10% | % |
-| `duration` | 3.0 | years |
-| `current_term_premium` | 1.00% | % |
-| `fair_term_premium` | 1.00% | % |
-| `credit_spread` | 2.60% | % |
+| `current_yield` | 8.50% | % |
+| `duration` | 3.1 | years |
+| `maturity` | 4.6 | years |
+| `fair_term_premium` | 0.45% | % |
+| `credit_spread` | 3.59% | % |
 | `fair_credit_spread` | 4.00% | % |
 | `default_rate` | 3.40% | % |
 | `recovery_rate` | 40.0% | % |
+| derived `current_TP` | 0.89% | % |
+
+Reference index (17 Dec 2026): ICE BofA US High Yield Index, from the index characteristics on the SPDR Portfolio High Yield Bond ETF (SPHY) page: yield to worst 8.50, option-adjusted duration 3.08, average maturity 4.63, option-adjusted spread 359 bps. `fair_term_premium` = 1.00% at 10 years × 4.6 / 10, rounded to 0.05.
 
 ### 7.3 Override paths
 
@@ -560,6 +562,7 @@ em_spread             = 0.02 (hardcoded 2% EM sovereign spread over US Treasury 
 em_tbill_forecast     = US E[T-Bill] + em_spread
 
 # Standard bond framework with em_tbill_forecast as the base rate
+current_TP = current_yield − em_tbill_forecast
 E[Nominal] = (em_tbill_forecast + avg_TP)   ← appears as "yield" in output
            + roll_return
            + valuation_return
@@ -567,18 +570,21 @@ E[Nominal] = (em_tbill_forecast + avg_TP)   ← appears as "yield" in output
 E[Real]    = E[Nominal] − US inflation_forecast
 ```
 
-The 2% `em_spread` is a hardcoded constant in `bonds.py:558` — not user-overridable.
+The 2% `em_spread` is a hardcoded constant in `EMBondModel.compute_return` — not user-overridable. Whatever the index yield pays above the 6.02% base rate is treated as term premium and moves to `fair_term_premium`.
 
 ### 8.2 Inputs
 
 | Field | Default | Unit |
 |---|---|---|
-| `current_yield` | 6.00% | % |
-| `duration` | 5.8 | years |
-| `current_term_premium` | 0.81% | % |
-| `fair_term_premium` | 1.00% | % |
+| `current_yield` | 7.38% | % |
+| `duration` | 6.2 | years |
+| `maturity` | 10.4 | years |
+| `fair_term_premium` | 1.05% | % |
 | `default_rate` | 3.40% | % |
 | `recovery_rate` | 55.0% | % |
+| derived `current_TP` | 1.36% | % |
+
+Reference index (17 Dec 2026): J.P. Morgan EMBI Global Diversified Core Index (iShares EMB: yield to maturity 7.38, effective duration 6.24, weighted average maturity 10.43). `fair_term_premium` = 1.00% at 10 years × 10.4 / 10, rounded to 0.05.
 
 ### 8.3 Override paths
 
@@ -596,13 +602,19 @@ The 2% `em_spread` is a hardcoded constant in `bonds.py:558` — not user-overri
 
 ### 9.1 Formula
 
-This model does **not** use the §5 common framework. Its decomposition is:
+This model applies the three rules of §5 to **real** yields, then adds the inflation pass-through:
 
 ```
+# Real short rate and real term premium
+real_tbill          = tbill_forecast − inflation_forecast        (regime's macro region)
+current_real_TP     = current_real_yield − real_tbill            (derived, never an input)
+avg_real_TP         = fair_real_term_premium + W × (current_real_TP − fair_real_term_premium)
+                     where W = 0.27059 (§5.1)
+
 # Real-side
-real_carry          = current_real_yield
-real_roll_return    = (current_real_term_premium / 10) × duration
-expected_rtp_change = (fair_real_term_premium − current_real_term_premium) × reversion_fraction
+real_carry          = real_tbill + avg_real_TP
+real_roll_return    = (avg_real_TP / maturity) × duration
+expected_rtp_change = (fair_real_term_premium − current_real_TP) × reversion_fraction
                      where reversion_fraction = 1 − 0.97^120 ≈ 0.97414
 real_valuation      = −duration × expected_rtp_change / horizon
 
@@ -622,19 +634,24 @@ credit_loss = 0  (DM sovereign assumed default-free)
 
 The component named `index_lag_drag` is **subtracted**; in the output it appears as a negative number (the engine writes `-abs(value)`).
 
+Because the real term premium is measured against the model's own real short rate, a T-Bill or inflation forecast that differs from what the market prices shows up as valuation. At the defaults the real yields (2.80% USD, 1.86% EUR) sit well above the expected real short rate (1.02%, 0.59%) plus the fair premium, so real yields are expected to fall and the valuation return is positive (+0.58% and +0.82% a year).
+
 ### 9.2 Inputs
 
 | Field | USD regime default | EUR regime default | Unit |
 |---|---|---|---|
-| `current_real_yield` | 2.10% | 0.75% | % |
-| `duration` | 4.3 | 7.5 | years |
-| `current_real_term_premium` | 0.80% | 0.15% | % |
-| `fair_real_term_premium` | 0.80% | 0.10% | % |
+| `current_real_yield` | 2.80% | 1.86% | % |
+| `duration` | 4.2 | 7.2 | years |
+| `maturity` | 4.6 | 7.8 | years |
+| `fair_real_term_premium` | 0.35% | 0.10% | % |
 | `inflation_beta` | 1.00 | 1.00 | unitless |
 | `index_lag_drag` | 0.10% | 0.15% | % |
 | `liquidity_technical` | 0.05% | 0.10% | % |
+| derived `current_real_TP` | 1.78% | 1.27% | % |
 
-EUR regime values were not updated in Q2 2026 — they retain prior defaults.
+Reference indices (17 Dec 2026): USD = Bloomberg 1-10 Year U.S. Government Inflation-Linked Bond Index, from the index characteristics on the SPDR Bloomberg 1-10 Year TIPS ETF (TIPX) page (option-adjusted duration 4.24, average maturity 4.57). That page gives no real yield, so `current_real_yield` is the real yield of the all-maturity TIPS index (iShares TIP, 2.80) — a proxy. EUR = Bloomberg Euro Government Inflation-Linked Bond Index (iShares IBCI: real yield 1.86, effective duration 7.22, weighted average maturity 7.83).
+
+`fair_real_term_premium` USD = 0.80% at 10 years × 4.6 / 10, rounded to 0.05; the EUR value is kept at 0.10.
 
 ### 9.3 Override paths
 
@@ -897,23 +914,25 @@ Direct-forecast display defaults (what the UI shows in the "Direct Forecast Over
 
 ### 14.2 Bonds Global Government (regime-based)
 
+Bond defaults in §14.2-14.5 were read from the pages of index-tracking funds on 17 Dec 2026. Yield, duration, maturity and coupon of a bucket describe the same reference index (§6.2, §7.2, §8.2, §9.2). The current term premium is not a default: it is derived from the yield (§5.1).
+
 | Field | USD regime | EUR regime | CHF regime |
 |---|---|---|---|
-| `current_yield` | 4.60 | 3.00 | 0.40 |
-| `duration` | 8.0 | 7.5 | 9.0 |
-| `current_term_premium` | 0.81 | 0.40 | −0.20 |
-| `fair_term_premium` | 1.00 | 0.50 | 0.20 |
-| `coupon_rate` (income return only) | 3.32 | 2.39 | 0.99 |
+| `current_yield` | 4.95 | 3.66 | 0.50 |
+| `duration` | 5.5 | 6.8 | 9.8 |
+| `maturity` | 7.5 | 8.5 | 10.3 |
+| `fair_term_premium` (at index maturity) | 0.75 | 0.45 | 0.20 |
+| `coupon_rate` (income return only) | 3.31 | 2.39 | 0.99 |
 
 ### 14.3 Bonds High Yield
 
 | Field | Default |
 |---|---|
-| `current_yield` | 7.10 |
-| `duration` | 3.0 |
-| `current_term_premium` | 1.00 |
-| `fair_term_premium` | 1.00 |
-| `credit_spread` | 2.60 |
+| `current_yield` (yield to worst) | 8.50 |
+| `duration` | 3.1 |
+| `maturity` | 4.6 |
+| `fair_term_premium` (at index maturity) | 0.45 |
+| `credit_spread` (option-adjusted spread) | 3.59 |
 | `fair_credit_spread` | 4.00 |
 | `default_rate` | 3.40 |
 | `recovery_rate` | 40.0 |
@@ -923,10 +942,10 @@ Direct-forecast display defaults (what the UI shows in the "Direct Forecast Over
 
 | Field | Default |
 |---|---|
-| `current_yield` | 6.00 |
-| `duration` | 5.8 |
-| `current_term_premium` | 0.81 |
-| `fair_term_premium` | 1.00 |
+| `current_yield` | 7.38 |
+| `duration` | 6.2 |
+| `maturity` | 10.4 |
+| `fair_term_premium` (at index maturity) | 1.05 |
 | `default_rate` | 3.40 |
 | `recovery_rate` | 55.0 |
 | `coupon_rate` (income return only) | 5.63 |
@@ -935,10 +954,10 @@ Direct-forecast display defaults (what the UI shows in the "Direct Forecast Over
 
 | Field | USD regime (TIPS) | EUR regime |
 |---|---|---|
-| `current_real_yield` | 2.10 | 0.75 |
-| `duration` | 4.3 | 7.5 |
-| `current_real_term_premium` | 0.80 | 0.15 |
-| `fair_real_term_premium` | 0.80 | 0.10 |
+| `current_real_yield` | 2.80 | 1.86 |
+| `duration` | 4.2 | 7.2 |
+| `maturity` | 4.6 | 7.8 |
+| `fair_real_term_premium` (at index maturity) | 0.35 | 0.10 |
 | `inflation_beta` | 1.00 | 1.00 |
 | `index_lag_drag` | 0.10 | 0.15 |
 | `liquidity_technical` | 0.05 | 0.10 |
@@ -1003,10 +1022,11 @@ Direct-forecast display defaults (what the UI shows in the "Direct Forecast Over
 | Inflation `long_term_weight` | 0.70 | INFLATION_PARAMS |
 | T-Bill `current_weight` | 0.30 | TBILL_PARAMS |
 | T-Bill `long_term_weight` | 0.70 | TBILL_PARAMS |
-| Bond TP reversion_speed | 1.0 | `abs(MEAN_REVERSION_PARAMS['bond_term_premium_bounds'][0])` |
-| Bond valuation monthly reversion | 0.03 | hardcoded in bonds.py:222 |
-| HY spread reversion_fraction | 0.5 | hardcoded in bonds.py:460 |
-| EM `em_spread` | 2.00% | hardcoded in bonds.py:558 |
+| Bond TP monthly reversion `k` | 0.03 | `MEAN_REVERSION_PARAMS['bond_term_premium_monthly_reversion']` |
+| Bond TP reversion_fraction `R` | 0.97414 | derived: `1 − (1 − k)^120` (`BondModel._term_premium_path`) |
+| Bond TP avg_gap_weight `W` | 0.27059 | derived: `R / (120 × k)` (`BondModel._term_premium_path`) |
+| HY spread reversion_fraction | 0.5 | hardcoded in `HighYieldBondModel` (bonds.py) |
+| EM `em_spread` | 2.00% | hardcoded in `EMBondModel.compute_return` (bonds.py) |
 | FX `CARRY_WEIGHT` | 0.30 | currency.py:21 |
 | FX `PPP_WEIGHT` | 0.70 | currency.py:22 |
 | Equity `country_weight` | 0.50 | EQUITY_PARAMS |
@@ -1046,7 +1066,8 @@ Users can override any input. The override structure follows the asset-class hie
   },
   "bonds_global": {
     "usd": {"<field>": value},
-    "eur": {"<field>": value}
+    "eur": {"<field>": value},
+    "chf": {"<field>": value}
   },
   "bonds_hy":  {"<field>": value},
   "bonds_em":  {"<field>": value},
@@ -1062,7 +1083,9 @@ Users can override any input. The override structure follows the asset-class hie
 }
 ```
 
-All percentage values are sent as **decimals** (frontend divides by 100 before sending). Unitless fields (durations, P/Es, betas, MY ratio, inflation_beta) sent as-is. `reversion_speed` is a special case — the UI stores it as a percentage (100 = 100%) and the frontend divides by 100 like other percentages, so the engine receives 1.0.
+All percentage values are sent as **decimals** (frontend divides by 100 before sending). Unitless fields (durations, maturities, P/Es, betas, MY ratio, inflation_beta) sent as-is. `reversion_speed` is a special case — the UI stores it as a percentage (100 = 100%) and the frontend divides by 100 like other percentages, so the engine receives 1.0.
+
+**Removed bond inputs.** `current_term_premium` (Bonds Global, HY, EM) and `current_real_term_premium` (Inflation Linked) are no longer inputs: the engine derives them from the yield (§5.1, §9.1). The engine only reads override keys that exist in its defaults, so a scenario saved before this change that still carries one of these keys loads without error and the key is ignored.
 
 ### 15.2 Direct vs Building-block macro overrides
 
@@ -1127,62 +1150,64 @@ Global RGDP = 0.36289 + 0.17419 + 0.04643 + 1.58234 = 2.16585%  ≈ 2.1659%   �
 
 ### 16.3 Example 3 — USD Bonds Global Government (USD base)
 
-Regime: USD. Inputs: `current_yield=4.60%`, `duration=8.0`, `current_TP=0.81%`, `fair_TP=1.00%`. Macro: US E[T-Bill]=4.0202%, US E[Inflation]=3.00%.
+Regime: USD. Inputs: `current_yield=4.95%`, `duration=5.5`, `maturity=7.5`, `fair_TP=0.75%`. Macro: US E[T-Bill]=4.0202%, US E[Inflation]=3.00%. Path constants (§5.1): `R=0.97414`, `W=0.27059`.
 
 ```
-# Average yield over horizon (reversion_speed=1.0 → closed form)
-avg_TP    = (0.81 + 1.00 × 9) / 10 = (0.81 + 9.00) / 10 = 0.981%
-avg_yield = 4.0202 + 0.981 = 5.0012%   ✓
+# Term premium implied by the yield
+current_TP = 4.95 − 4.0202 = 0.9298%
 
-# Roll return (uses current_TP, not avg)
-roll = (0.81 / 10) × 8.0 = 0.0081 × 8.0 = 0.0648 = 0.648%   ✓
+# Average yield over horizon
+avg_TP    = 0.75 + 0.27059 × (0.9298 − 0.75) = 0.75 + 0.0487 = 0.7986%   ✓
+avg_yield = 4.0202 + 0.7986 = 4.8188%   ✓ (engine: 4.8189)
 
-# Valuation return (TP rising → drag)
-reversion_fraction   = 1 − 0.97^120 = 1 − 0.02586 = 0.97414
-expected_tp_change   = (1.00 − 0.81) × 0.97414 = 0.19 × 0.97414 = 0.18509%
-valuation_return     = −8.0 × 0.18509 / 10 = −0.14807%   ✓ (engine: −0.1481)
+# Roll return (average TP over the index maturity)
+roll = (0.7986 / 7.5) × 5.5 = 0.10648 × 5.5 = 0.5857%   ✓
+
+# Valuation return (TP falling → gain)
+expected_tp_change   = (0.75 − 0.9298) × 0.97414 = −0.1798 × 0.97414 = −0.1751%
+valuation_return     = −5.5 × (−0.1751) / 10 = +0.0963%   ✓
 
 # Credit loss (sovereign, default-free)
 credit_loss = 0
 
 # Totals
-E[Nominal] = 5.0012 + 0.648 + (−0.1481) − 0 = 5.5011%   ✓ (engine: 5.5012)
-E[Real]    = 5.5011 − 3.00 = 2.5011%   ✓ (engine: 2.5012)
+E[Nominal] = 4.8189 + 0.5857 + 0.0963 − 0 = 5.5009%   ✓
+E[Real]    = 5.5009 − 3.00 = 2.5009%   ✓
 ```
 
 ### 16.4 Example 4 — Bonds High Yield (USD base)
 
-Inputs: `current_yield=7.10%`, `duration=3.0`, `current_TP=1.00%`, `fair_TP=1.00%`, `credit_spread=2.60%`, `fair_credit_spread=4.00%`, `default_rate=3.40%`, `recovery_rate=40%`. US macro: E[T-Bill]=4.0202%, E[Inflation]=3.00%.
+Inputs: `current_yield=8.50%`, `duration=3.1`, `maturity=4.6`, `fair_TP=0.45%`, `credit_spread=3.59%`, `fair_credit_spread=4.00%`, `default_rate=3.40%`, `recovery_rate=40%`. US macro: E[T-Bill]=4.0202%, E[Inflation]=3.00%.
 
 ```
 # Step 1: standard bond framework, with the HY credit spread carry in the yield
-avg_TP            = (1.00 + 1.00 × 9) / 10 = 1.00%
-avg_credit_spread = 2.60 + 0.5 × 0.5 × (4.00 − 2.60) = 2.60 + 0.35 = 2.95%   ✓
-avg_yield         = 4.0202 + 1.00 + 2.95 = 7.9702%   ✓
+current_TP        = 8.50 − 4.0202 − 3.59 = 0.8898%   ✓
+avg_TP            = 0.45 + 0.27059 × (0.8898 − 0.45) = 0.45 + 0.1190 = 0.5690%   ✓
+avg_credit_spread = 3.59 + 0.5 × 0.5 × (4.00 − 3.59) = 3.59 + 0.1025 = 3.6925%   ✓
+avg_yield         = 4.0202 + 0.5690 + 3.6925 = 8.2817%   ✓
 
-roll = (1.00 / 10) × 3.0 = 0.30%   ✓
+roll = (0.5690 / 4.6) × 3.1 = 0.12370 × 3.1 = 0.3835%   ✓
 
-reversion_fraction = 0.97414
-tp_change          = (1.00 − 1.00) × 0.97414 = 0
-tp_valuation       = −3.0 × 0 / 10 = 0%
+tp_change          = (0.45 − 0.8898) × 0.97414 = −0.4398 × 0.97414 = −0.4284%
+tp_valuation       = −3.1 × (−0.4284) / 10 = +0.1328%   ✓
 
 credit_loss = 3.40 × (1 − 0.40) = 3.40 × 0.60 = 2.04%   ✓
 
-base_nominal = 7.9702 + 0.30 + 0 − 2.04 = 6.2302%
+base_nominal = 8.2817 + 0.3835 + 0.1328 − 2.04 = 6.7580%
 
 # Step 2: HY-specific spread valuation add-on
-spread_change    = (4.00 − 2.60) × 0.5 = 1.40 × 0.5 = 0.70%
-spread_valuation = −3.0 × 0.70 / 10 = −0.21%   ✓
+spread_change    = (4.00 − 3.59) × 0.5 = 0.41 × 0.5 = 0.205%
+spread_valuation = −3.1 × 0.205 / 10 = −0.0636%   ✓ (engine: −0.06355)
 
-E[Nominal] = 6.2302 + (−0.21) = 6.0202%   ✓
-E[Real]    = 6.0202 − 3.00 = 3.0202%   ✓
+E[Nominal] = 6.7580 + (−0.0636) = 6.6944%   ✓
+E[Real]    = 6.6944 − 3.00 = 3.6944%   ✓
 ```
 
-In the breakdown output, `valuation` is the sum of `tp_valuation + spread_valuation = 0 + (−0.21) = −0.21%`.
+In the breakdown output, `valuation` is the sum of `tp_valuation + spread_valuation = 0.1328 + (−0.0636) = +0.0693%`.
 
 ### 16.5 Example 5 — Bonds EM Hard Currency (USD base)
 
-Inputs: `current_yield=6.00%`, `duration=5.8`, `current_TP=0.81%`, `fair_TP=1.00%`, `default_rate=3.40%`, `recovery_rate=55%`. US macro: E[T-Bill]=4.0202%, E[Inflation]=3.00%.
+Inputs: `current_yield=7.38%`, `duration=6.2`, `maturity=10.4`, `fair_TP=1.05%`, `default_rate=3.40%`, `recovery_rate=55%`. US macro: E[T-Bill]=4.0202%, E[Inflation]=3.00%.
 
 ```
 # EM-specific base rate
@@ -1190,39 +1215,42 @@ em_spread          = 2.00% (hardcoded)
 em_tbill_forecast  = 4.0202 + 2.00 = 6.0202%
 
 # Standard bond framework with em_tbill as tbill
-avg_TP    = (0.81 + 1.00 × 9) / 10 = 0.981%
-avg_yield = 6.0202 + 0.981 = 7.0012%   ✓
+current_TP = 7.38 − 6.0202 = 1.3598%   ✓
+avg_TP     = 1.05 + 0.27059 × (1.3598 − 1.05) = 1.05 + 0.0838 = 1.1338%   ✓
+avg_yield  = 6.0202 + 1.1338 = 7.1540%   ✓ (engine: 7.1541)
 
-roll = (0.81 / 10) × 5.8 = 0.4698%   ✓
+roll = (1.1338 / 10.4) × 6.2 = 0.10902 × 6.2 = 0.6759%   ✓
 
-reversion_fraction = 0.97414
-tp_change          = (1.00 − 0.81) × 0.97414 = 0.18509%
-tp_valuation       = −5.8 × 0.18509 / 10 = −0.10735%   ✓ (engine: −0.1074)
+tp_change          = (1.05 − 1.3598) × 0.97414 = −0.3098 × 0.97414 = −0.3018%
+tp_valuation       = −6.2 × (−0.3018) / 10 = +0.1871%   ✓
 
 credit_loss = 3.40 × (1 − 0.55) = 3.40 × 0.45 = 1.53%   ✓
 
-E[Nominal] = 7.0012 + 0.4698 + (−0.1074) − 1.53 = 5.8337%   ✓
-E[Real]    = 5.8337 − 3.00 = 2.8337%   ✓
+E[Nominal] = 7.1541 + 0.6759 + 0.1871 − 1.53 = 6.4871%   ✓
+E[Real]    = 6.4871 − 3.00 = 3.4871%   ✓
 ```
 
 ### 16.6 Example 6 — Bonds Inflation Linked USD (USD base, TIPS)
 
-Inputs: `current_real_yield=2.10%`, `duration=4.3`, `current_real_TP=0.80%`, `fair_real_TP=0.80%`, `inflation_beta=1.00`, `index_lag_drag=0.10%`, `liquidity_technical=0.05%`. US E[Inflation]=3.00%.
+Inputs: `current_real_yield=2.80%`, `duration=4.2`, `maturity=4.6`, `fair_real_TP=0.35%`, `inflation_beta=1.00`, `index_lag_drag=0.10%`, `liquidity_technical=0.05%`. US macro: E[T-Bill]=4.0202%, E[Inflation]=3.00%.
 
 ```
-real_carry      = 2.10%
-real_roll       = (0.80 / 10) × 4.3 = 0.344%   ✓
+real_tbill      = 4.0202 − 3.00 = 1.0202%
+current_real_TP = 2.80 − 1.0202 = 1.7798%   ✓
+avg_real_TP     = 0.35 + 0.27059 × (1.7798 − 0.35) = 0.35 + 0.3869 = 0.7369%   ✓
 
-reversion_fraction = 0.97414
-expected_rtp_change = (0.80 − 0.80) × 0.97414 = 0
-real_valuation     = −4.3 × 0 / 10 = 0%
+real_carry      = 1.0202 + 0.7369 = 1.7571%   ✓
+real_roll       = (0.7369 / 4.6) × 4.2 = 0.16020 × 4.2 = 0.6728%   ✓
+
+expected_rtp_change = (0.35 − 1.7798) × 0.97414 = −1.4298 × 0.97414 = −1.3928%
+real_valuation      = −4.2 × (−1.3928) / 10 = +0.5850%   ✓
 
 inflation_indexation = 3.00 × 1.00 = 3.00%
 index_lag_drag       = 0.10%   (subtracted)
 liquidity_technical  = 0.05%
 
-real_return    = 2.10 + 0.344 + 0 + 0.05 = 2.494%   ✓
-E[Nominal]     = 2.494 + 3.00 − 0.10 = 5.394%   ✓
+real_return    = 1.7571 + 0.6728 + 0.5850 + 0.05 = 3.0649%   ✓
+E[Nominal]     = 3.0649 + 3.00 − 0.10 = 5.9649%   ✓
 ```
 
 ### 16.7 Example 7 — Equity US (RA model, USD base)
@@ -1374,16 +1402,17 @@ E[Inflation] = 0.30 × 0.50 + 0.70 × 1.00 = 0.85%   ✓
 LT_TB = max(−0.75, −1.20 + 1.2026 + 0.85) = 0.8526%
 E[T-Bill] = 0.30 × 0.00 + 0.70 × 0.8526 = 0.5968%   ✓
 
-# Bonds Global (CHF regime): yield 0.40%, dur 9.0, TP −0.20 → 0.20
-avg_TP    = (−0.20 + 0.20 × 9) / 10 = 0.16%
-avg_yield = 0.5968 + 0.16 = 0.7568%
-roll      = (−0.20 / 10) × 9.0 = −0.18%
-valuation = −9.0 × (0.20 − (−0.20)) × 0.97414 / 10 = −0.3507%
-E[Nominal] = 0.7568 − 0.18 − 0.3507 = 0.2261%   ✓ (engine: 0.2261)
-E[Real]    = 0.2261 − 0.85 = −0.6239%   ✓
+# Bonds Global (CHF regime): yield 0.50%, dur 9.8, maturity 10.3, fair TP 0.20
+current_TP = 0.50 − 0.5968 = −0.0968%
+avg_TP     = 0.20 + 0.27059 × (−0.0968 − 0.20) = 0.20 − 0.0803 = 0.1197%
+avg_yield  = 0.5968 + 0.1197 = 0.7165%
+roll       = (0.1197 / 10.3) × 9.8 = 0.1139%
+valuation  = −9.8 × (0.20 − (−0.0968)) × 0.97414 / 10 = −0.2834%
+E[Nominal] = 0.7165 + 0.1139 − 0.2834 = 0.5470%   ✓ (engine: 0.5470)
+E[Real]    = 0.5470 − 0.85 = −0.3030%   ✓
 
-# Bonds HY in CHF base: US-native calc 6.0202% (Example 4) + CHF→USD fx −2.5320%
-E[Nominal] = 6.0202 − 2.5320 = 3.4882%   ✓ (engine: 3.4882)
+# Bonds HY in CHF base: US-native calc 6.6944% (Example 4) + CHF→USD fx −2.5320%
+E[Nominal] = 6.6944 − 2.5320 = 4.1624%   ✓ (engine: 4.1624)
 ```
 
 Note: Bonds Inflation Linked is omitted in CHF base (no Swiss linker market) — CHF results contain 9 asset classes.
@@ -1467,20 +1496,23 @@ You only need the pairs: USD→EUR, USD→JPY, USD→EM, EUR→USD, EUR→JPY, E
 ### 17.4 Sheet 4: Bond Common Helpers
 
 A reusable helper sheet with the bond framework as named formulas:
-- `avg_TP`   = `(current_TP + fair_TP*9)/10`
-- `avg_yield` = `tbill_forecast + avg_TP`
-- `roll`     = `(current_TP/10) * duration`
-- `rev_frac` = `1 - 0.97^120` (constant ≈ 0.97414)
-- `tp_change` = `(fair_TP - current_TP) * rev_frac`
-- `valuation` = `-duration * tp_change / 10`
+- `rev_frac`   = `1 - 0.97^120` (constant ≈ 0.97414)
+- `avg_weight` = `rev_frac / (120 * 0.03)` (constant ≈ 0.27059)
+- `current_TP` = `current_yield - tbill_forecast` (never typed in)
+- `avg_TP`     = `fair_TP + avg_weight * (current_TP - fair_TP)`
+- `avg_yield`  = `tbill_forecast + avg_TP`
+- `roll`       = `(avg_TP / maturity) * duration`
+- `tp_change`  = `(fair_TP - current_TP) * rev_frac`
+- `valuation`  = `-duration * tp_change / 10`
 
 ### 17.5 Sheet 5: Bonds Global (regime selector)
 
-Row 1: dropdown for base currency (USD / EUR). Use `INDIRECT` or `IF()` to pull from the right regime block. Or use two parallel blocks (USD and EUR) and `IF(base="EUR", eur_block, usd_block)`.
+Row 1: dropdown for base currency (USD / EUR / CHF). Use `INDIRECT` or `IF()` to pull from the right regime block. Or use parallel blocks (USD, EUR, CHF) and pick one with `IF()`.
 
 ### 17.6 Sheet 6: Bonds HY
 
-All HY-specific. Add:
+All HY-specific. Change and add:
+- `current_TP` = `current_yield - tbill_forecast - current_spread` (replaces the sheet 4 formula)
 - `avg_credit_spread` = `current_spread + 0.5 * 0.5 * (fair_spread - current_spread)`, added to `avg_yield`
 - `tp_valuation` (= valuation from sheet 4 helpers)
 - `spread_valuation` = `-duration * (fair_spread - current_spread) * 0.5 / 10`
@@ -1489,11 +1521,20 @@ All HY-specific. Add:
 
 ### 17.7 Sheet 7: Bonds EM HC
 
-Same as Sheet 6 but no spread_valuation. **Important**: use `em_tbill_forecast = US_E[T-Bill] + 0.02` as the "tbill" input to the avg_yield formula.
+Sheet 4 helpers plus `credit_loss`; no credit spread terms. **Important**: use `em_tbill_forecast = US_E[T-Bill] + 0.02` as the "tbill" input, both for `current_TP` and for `avg_yield`.
 
 ### 17.8 Sheet 8: Bonds Inflation Linked (regime selector)
 
-Same pattern as Sheet 5. Plus inflation-pass-through:
+Same pattern as Sheet 5, with the sheet 4 helpers applied to real values:
+- `real_tbill` = `tbill_forecast - inflation_forecast`
+- `current_real_TP` = `current_real_yield - real_tbill`
+- `avg_real_TP` = `fair_real_TP + avg_weight * (current_real_TP - fair_real_TP)`
+- `real_carry` = `real_tbill + avg_real_TP`
+- `real_roll` = `(avg_real_TP / maturity) * duration`
+- `real_valuation` = `-duration * (fair_real_TP - current_real_TP) * rev_frac / 10`
+- `real_return` = `real_carry + real_roll + real_valuation + liquidity_technical`
+
+Plus inflation-pass-through:
 - `inflation_indexation` = `inflation_forecast * inflation_beta`
 - `nominal` = `real_return + inflation_indexation - index_lag_drag`
 
@@ -1587,4 +1628,4 @@ Toggle `base_currency='eur'` or `equity_model_type='gk'` to verify other modes.
 
 ---
 
-*Document generated for Q2 2026 default snapshot. Last update: commit `f1dd905`.*
+*Document generated for the Q2 2026 default snapshot. Bond model and bond defaults updated 17 Dec 2026 (term premium derived from the yield, one reversion path, per-index maturity).*

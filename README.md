@@ -110,10 +110,10 @@ An admin panel enables quarterly AI-powered refreshes of market data assumptions
 | Asset Class | Formula | Key Inputs |
 |-------------|---------|------------|
 | **Liquidity** | E[T-Bill Rate] | Current T-Bill, GDP growth, inflation, country factor |
-| **Bonds Global** | Yield + Roll Return + Valuation − Credit Loss | Current yield, duration, term premium |
-| **Bonds HY** | Yield + Roll Return + Valuation − Credit Loss | Yield, credit spread, default rate, recovery rate |
-| **Bonds EM** | Yield + Roll Return + Valuation − Credit Loss | Yield, duration, default rate, recovery rate |
-| **Bonds Inflation Linked** | Real Carry + Real Roll + Real Valuation + Inflation Indexation − Lag Drag | Current real yield, duration, real term premium, inflation beta, lag drag |
+| **Bonds Global** | Yield + Roll Return + Valuation − Credit Loss | Current yield, duration, maturity, fair term premium |
+| **Bonds HY** | Yield + Roll Return + Valuation − Credit Loss | Yield, duration, maturity, credit spread, default rate, recovery rate |
+| **Bonds EM** | Yield + Roll Return + Valuation − Credit Loss | Yield, duration, maturity, default rate, recovery rate |
+| **Bonds Inflation Linked** | Real Carry + Real Roll + Real Valuation + Inflation Indexation − Lag Drag | Current real yield, duration, maturity, fair real term premium, inflation beta, lag drag |
 | **Equity (4 regions)** | Dividend Yield + Real EPS Growth + Inflation + Valuation Change | Dividend yield, CAEY, fair CAEY, EPS growth, reversion speed (λ) |
 | **Absolute Return** | Risk-Free + Σ(β × Factor Premium) + Alpha | Factor betas, trading alpha, market/size/value/momentum |
 

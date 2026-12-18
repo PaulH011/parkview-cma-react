@@ -238,11 +238,10 @@ const HORIZON: FormulaTermDef = {
 
 const MATURITY: FormulaTermDef = {
   label: 'Maturity',
-  kind: 'default',
+  kind: 'input',
   format: 'years',
-  value: () => 10,
-  note: 'Assumed average index maturity, used for the slope of the roll-down.',
-  methodology: 'constants',
+  from: 'roll_maturity',
+  target: (ctx) => bondField('maturity')(ctx),
 };
 
 const TP_REVERSION: FormulaTermDef = {
@@ -254,11 +253,17 @@ const TP_REVERSION: FormulaTermDef = {
   methodology: 'constants',
 };
 
-// Bonds ----------------------------------------------------------------------
+/** Average share of the term premium gap still open: same path as TP_REVERSION */
+const tpCurrentWeight = (from: string): FormulaTermDef => ({
+  label: 'Current Weight',
+  kind: 'default',
+  format: 'weight',
+  from,
+  note: 'Average share of the gap between the current and the fair term premium that is still open over the horizon. It comes from the same path as the valuation: the gap closes by 3% a month.',
+  methodology: 'constants',
+});
 
-/** Current term premium was implied from an overridden Current Yield */
-const impliedTP = (ctx: BreakdownContext): boolean =>
-  ctx.inputs.yield_current_term_premium?.source === 'computed';
+// Bonds ----------------------------------------------------------------------
 
 const bondTbillLabel = (ctx: BreakdownContext): string =>
   ctx.assetKey === 'bonds_global' ? 'E[T-Bill]' : 'E[US T-Bill]';
@@ -267,7 +272,7 @@ const bondTbillLabel = (ctx: BreakdownContext): string =>
 const bondRateBase = (ctx: BreakdownContext): string =>
   ctx.assetKey === 'bonds_em' ? `${bondTbillLabel(ctx)} + EM Spread` : bondTbillLabel(ctx);
 
-/** How the engine backs the term premium out of an entered Current Yield */
+/** How the engine backs the term premium out of the Current Yield */
 const impliedTPFormula = (ctx: BreakdownContext): string => {
   if (ctx.assetKey === 'bonds_em') return `Current Yield − (${bondRateBase(ctx)})`;
   if (ctx.assetKey === 'bonds_hy') return `Current Yield − ${bondRateBase(ctx)} − Credit Spread`;
@@ -302,17 +307,16 @@ const BOND_AVG_TP: FormulaTermDef = {
   kind: 'calculated',
   format: 'pct',
   from: 'yield_avg_term_premium',
-  note: 'Average term premium over the 10-year horizon: the current level in year 1 and fair value from year 2, i.e. (Current Term Premium + 9 × Fair Term Premium) ÷ 10.',
+  note: 'Average term premium over the 10-year horizon as it moves from its current level to fair value: Fair Term Premium + Current Weight × (Current Term Premium − Fair Term Premium).',
 };
 
 const BOND_CURRENT_TP: FormulaTermDef = {
   label: 'Current Term Premium',
-  kind: (ctx) => (impliedTP(ctx) ? 'calculated' : 'input'),
+  kind: 'calculated',
   format: 'pct',
   from: 'yield_current_term_premium',
-  target: bondField('current_term_premium', true),
   note: (ctx) =>
-    `Implied from the Current Yield you entered: ${impliedTPFormula(ctx)}. Enter a Current Term Premium (Advanced Mode) to use your own value instead.`,
+    `What today's yield pays above the expected short rate: ${impliedTPFormula(ctx)}. It is not entered directly, so a change to the Current Yield or the T-Bill forecast moves it.`,
 };
 
 const BOND_FAIR_TP: FormulaTermDef = {
@@ -322,6 +326,8 @@ const BOND_FAIR_TP: FormulaTermDef = {
   from: 'yield_fair_term_premium',
   target: bondField('fair_term_premium', true),
 };
+
+const BOND_TP_WEIGHT = tpCurrentWeight('yield_avg_gap_weight');
 
 const BOND_CURRENT_YIELD: FormulaTermDef = {
   label: 'Current Yield',
@@ -375,25 +381,25 @@ const HY_AVG_CREDIT_SPREAD: FormulaTermDef = {
 
 const bondYieldFormula = (ctx: BreakdownContext): string[] => {
   const hy = ctx.assetKey === 'bonds_hy';
-  const implied = `Current Term Premium = ${impliedTPFormula(ctx)}`;
   return [
     `Avg Yield = ${bondRateBase(ctx)} + Avg Term Premium${hy ? ' + Avg Credit Spread' : ''}`,
-    'Avg Term Premium = (Current Term Premium + 9 × Fair Term Premium) ÷ 10',
+    'Avg Term Premium = Fair Term Premium + Current Weight × (Current Term Premium − Fair Term Premium)',
+    `Current Term Premium = ${impliedTPFormula(ctx)}`,
     ...(hy
       ? [
           'Avg Credit Spread = Credit Spread + ½ × Spread Reversion × (Fair Credit Spread − Credit Spread)',
         ]
       : []),
-    impliedTP(ctx) ? implied : `If Current Yield is changed: ${implied}`,
   ];
 };
 
 const BOND_ROLL: FormulaComponent = {
   key: 'roll_return',
   name: 'Roll Return',
-  formula: ['Roll = (Current Term Premium ÷ Maturity) × Duration'],
-  description: 'Roll-down of the yield curve as bonds approach maturity.',
-  terms: [BOND_CURRENT_TP, MATURITY, bondDuration('roll_duration')],
+  formula: ['Roll = (Avg Term Premium ÷ Maturity) × Duration'],
+  description:
+    'Roll-down of the yield curve as bonds approach maturity. The term premium is assumed to build up in a straight line out to the index maturity.',
+  terms: [BOND_AVG_TP, MATURITY, bondDuration('roll_duration')],
   color: '#3b82f6',
 };
 
@@ -411,19 +417,20 @@ function bondComponents(type: 'global' | 'hy' | 'em'): FormulaComponent[] {
     formula: bondYieldFormula,
     description:
       type === 'hy'
-        ? 'Carry over the horizon: the US T-Bill path, the term premium moving to fair value, and the credit spread earned while it moves part of the way to its fair level. Expected defaults are deducted separately under Credit Loss.'
+        ? 'Carry over the horizon: the US T-Bill path, the term premium moving to fair value, and the credit spread earned while it moves part of the way to its fair level. The current term premium is what is left of today\'s yield after the T-Bill and the credit spread. Expected defaults are deducted separately under Credit Loss.'
         : type === 'em'
-          ? 'USD-denominated, so carry is built on the US T-Bill path plus a fixed EM spread, with the term premium moving to fair value.'
-          : 'Carry over the horizon as the term premium moves from its current level to fair value.',
+          ? 'USD-denominated, so carry is built on the US T-Bill path plus a fixed EM spread, with the term premium moving to fair value. The current term premium is what today\'s yield pays above that base rate.'
+          : 'Carry over the horizon as the term premium moves from its current level to fair value. The current term premium is what today\'s yield pays above the expected T-Bill rate.',
     terms: [
       BOND_TBILL,
       ...(type === 'em' ? [BOND_EM_SPREAD] : []),
       BOND_AVG_TP,
       ...(type === 'hy' ? [HY_AVG_CREDIT_SPREAD] : []),
-      BOND_CURRENT_TP,
       BOND_FAIR_TP,
-      ...(type === 'hy' ? [HY_CREDIT_SPREAD, HY_FAIR_CREDIT_SPREAD, HY_SPREAD_REVERSION] : []),
+      BOND_TP_WEIGHT,
+      BOND_CURRENT_TP,
       BOND_CURRENT_YIELD,
+      ...(type === 'hy' ? [HY_CREDIT_SPREAD, HY_FAIR_CREDIT_SPREAD, HY_SPREAD_REVERSION] : []),
     ],
     color: '#22c55e',
   };
@@ -528,12 +535,36 @@ function bondComponents(type: 'global' | 'hy' | 'em'): FormulaComponent[] {
 
 // Inflation-linked bonds -----------------------------------------------------
 
+const ILB_REAL_TBILL: FormulaTermDef = {
+  label: 'E[Real T-Bill]',
+  kind: 'calculated',
+  format: 'pct',
+  from: 'real_real_tbill_forecast',
+  note: 'Expected real short rate: E[T-Bill] − E[Inflation].',
+};
+
 const ILB_CURRENT_RTP: FormulaTermDef = {
   label: 'Current Real Term Premium',
-  kind: 'input',
+  kind: 'calculated',
   format: 'pct',
   from: 'real_current_real_term_premium',
-  target: bondField('current_real_term_premium', true),
+  note: 'What today\'s real yield pays above the expected real short rate: Current Real Yield − E[Real T-Bill]. It is not entered directly, so a change to the real yield, the T-Bill forecast or the inflation forecast moves it.',
+};
+
+const ILB_FAIR_RTP: FormulaTermDef = {
+  label: 'Fair Real Term Premium',
+  kind: 'input',
+  format: 'pct',
+  from: 'real_fair_real_term_premium',
+  target: bondField('fair_real_term_premium', true),
+};
+
+const ILB_AVG_RTP: FormulaTermDef = {
+  label: 'Avg Real Term Premium',
+  kind: 'calculated',
+  format: 'pct',
+  from: 'real_avg_real_term_premium',
+  note: 'Average real term premium over the 10-year horizon as it moves from its current level to fair value: Fair Real Term Premium + Current Weight × (Current Real Term Premium − Fair Real Term Premium).',
 };
 
 // Equities -------------------------------------------------------------------
@@ -962,7 +993,7 @@ export const ASSET_FORMULAS: Record<AssetClass, AssetFormula> = {
   bonds_global: {
     mainFormula: 'E[Return] = Yield + Roll Return + Valuation − Credit Loss',
     description:
-      'Government bond returns from carry, roll-down and term premium mean reversion. Uses the base-currency market (US Treasuries, Bunds or Swiss Confederation bonds).',
+      'Government bond returns from carry, roll-down and term premium mean reversion. Uses the base-currency market (US Treasuries, euro government bonds or Swiss Confederation bonds).',
     components: bondComponents('global'),
   },
 
@@ -984,14 +1015,45 @@ export const ASSET_FORMULAS: Record<AssetClass, AssetFormula> = {
     mainFormula:
       'E[Nominal Return] = Real Carry + Real Roll + Real Valuation + Inflation Indexation − Lag Drag + Liquidity/Technical',
     description:
-      'Inflation-linked sovereign bond returns. Uses USD TIPS assumptions in USD mode and EUR inflation-linked assumptions in EUR mode.',
+      'Inflation-linked sovereign bond returns. Uses 1-10 year US TIPS assumptions in USD mode and euro inflation-linked assumptions in EUR mode.',
     components: [
       {
         key: 'real_yield_carry',
         name: 'Real Yield Carry',
-        formula: ['Real Carry = Current Real Yield'],
-        description: 'Real income from the linker real yield.',
+        formula: [
+          'Real Carry = E[Real T-Bill] + Avg Real Term Premium',
+          'E[Real T-Bill] = E[T-Bill] − E[Inflation]',
+          'Avg Real Term Premium = Fair Real Term Premium + Current Weight × (Current Real Term Premium − Fair Real Term Premium)',
+          'Current Real Term Premium = Current Real Yield − E[Real T-Bill]',
+        ],
+        description:
+          'Real income over the horizon: the expected real short rate plus the real term premium as it moves to fair value. The current real term premium is what today\'s real yield pays above the expected real short rate.',
         terms: [
+          ILB_REAL_TBILL,
+          {
+            label: 'E[T-Bill]',
+            kind: 'input',
+            format: 'pct',
+            value: (ctx) => {
+              const realTbill = num(ctx, 'real_real_tbill_forecast');
+              const inflation = num(ctx, 'inflation_inflation_forecast');
+              return realTbill === undefined || inflation === undefined ? undefined : realTbill + inflation;
+            },
+            target: macroField((ctx) => depRegion(ctx, 'tbill'), 'tbill_forecast'),
+            macroDep: 'tbill',
+          },
+          {
+            label: 'E[Inflation]',
+            kind: 'input',
+            format: 'pct',
+            from: 'inflation_inflation_forecast',
+            target: macroField((ctx) => depRegion(ctx, 'inflation'), 'inflation_forecast'),
+            macroDep: 'inflation',
+          },
+          ILB_AVG_RTP,
+          ILB_FAIR_RTP,
+          tpCurrentWeight('real_avg_gap_weight'),
+          ILB_CURRENT_RTP,
           {
             label: 'Current Real Yield',
             kind: 'input',
@@ -1005,9 +1067,10 @@ export const ASSET_FORMULAS: Record<AssetClass, AssetFormula> = {
       {
         key: 'real_roll_return',
         name: 'Real Roll',
-        formula: ['Real Roll = (Current Real Term Premium ÷ Maturity) × Duration'],
-        description: 'Roll-down on the real yield curve.',
-        terms: [ILB_CURRENT_RTP, MATURITY, bondDuration('real_duration')],
+        formula: ['Real Roll = (Avg Real Term Premium ÷ Maturity) × Duration'],
+        description:
+          'Roll-down on the real yield curve. The real term premium is assumed to build up in a straight line out to the index maturity.',
+        terms: [ILB_AVG_RTP, MATURITY, bondDuration('real_duration')],
         color: '#3b82f6',
       },
       {
@@ -1016,20 +1079,9 @@ export const ASSET_FORMULAS: Record<AssetClass, AssetFormula> = {
         formula: [
           'Real Valuation = −Duration × (Fair Real Term Premium − Current Real Term Premium) × Reversion ÷ Horizon',
         ],
-        description: 'Price impact of the real term premium moving towards fair value.',
-        terms: [
-          bondDuration('real_duration'),
-          {
-            label: 'Fair Real Term Premium',
-            kind: 'input',
-            format: 'pct',
-            from: 'real_fair_real_term_premium',
-            target: bondField('fair_real_term_premium', true),
-          },
-          ILB_CURRENT_RTP,
-          TP_REVERSION,
-          HORIZON,
-        ],
+        description:
+          'Price impact of the real term premium moving towards fair value. A fair premium below the current one means real yields fall and prices rise.',
+        terms: [bondDuration('real_duration'), ILB_FAIR_RTP, ILB_CURRENT_RTP, TP_REVERSION, HORIZON],
         color: '#f59e0b',
       },
       {
@@ -1474,6 +1526,7 @@ export function resolveComponent(
 export const INPUT_DISPLAY_NAMES: Record<string, string> = {
   current_yield: 'Current Yield',
   duration: 'Duration',
+  maturity: 'Maturity',
   current_term_premium: 'Current Term Premium',
   fair_term_premium: 'Fair Term Premium',
   current_real_yield: 'Current Real Yield',

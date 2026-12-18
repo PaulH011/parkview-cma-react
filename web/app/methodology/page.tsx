@@ -212,7 +212,7 @@ export default function MethodologyPage() {
             </thead>
             <tbody>
               <tr className="border-b"><td className="p-2">Liquidity</td><td className="p-2">Base currency</td><td className="p-2">No FX adjustment</td><td className="p-2">No FX adjustment</td><td className="p-2">No FX adjustment</td></tr>
-              <tr className="border-b"><td className="p-2">Bonds Global</td><td className="p-2">Base currency regime</td><td className="p-2">No FX (UST regime)</td><td className="p-2">No FX (Bund regime)</td><td className="p-2">No FX (Eidgenossen regime)</td></tr>
+              <tr className="border-b"><td className="p-2">Bonds Global</td><td className="p-2">Base currency regime</td><td className="p-2">No FX (UST regime)</td><td className="p-2">No FX (euro government regime)</td><td className="p-2">No FX (Eidgenossen regime)</td></tr>
               <tr className="border-b"><td className="p-2">Bonds HY</td><td className="p-2">USD</td><td className="p-2">No FX adjustment</td><td className="p-2">FX adjustment applied</td><td className="p-2">FX adjustment applied</td></tr>
               <tr className="border-b"><td className="p-2">Bonds EM</td><td className="p-2">USD</td><td className="p-2">No FX adjustment</td><td className="p-2">FX adjustment applied</td><td className="p-2">FX adjustment applied</td></tr>
               <tr className="border-b"><td className="p-2">Bonds Inflation Linked</td><td className="p-2">Base currency regime</td><td className="p-2">Uses USD TIPS regime</td><td className="p-2">Uses EUR ILB regime</td><td className="p-2">Not offered (no Swiss linker market)</td></tr>
@@ -373,6 +373,30 @@ export default function MethodologyPage() {
           <strong>E[Bond Return] = Yield Component + Roll Return + Valuation Return - Credit Losses</strong>
         </div>
 
+        <Card className="bg-slate-50 mb-6">
+          <CardContent className="pt-4">
+            <h4 className="font-semibold mb-2">Three rules shared by every bond bucket</h4>
+            <ul className="text-sm text-slate-600 list-disc pl-5 space-y-1">
+              <li>
+                <strong>The current term premium is derived, not entered.</strong> It is what today&apos;s index yield
+                pays above the expected short rate: Current Yield − E[T-Bill] (less the credit spread for high yield).
+                Changing the yield or the T-Bill forecast therefore moves the term premium, and with it the carry,
+                the roll and the valuation.
+              </li>
+              <li>
+                <strong>One path to fair value.</strong> The gap between the current and the fair term premium closes
+                by 3% a month. After 10 years 97.4% of it has closed (this sets the valuation), and on average 27.1%
+                of it was still open (this sets the yield earned and the roll).
+              </li>
+              <li>
+                <strong>The roll uses the index&apos;s own maturity.</strong> The term premium is assumed to build up in
+                a straight line out to the average maturity of the index, so yield, duration, maturity and coupon
+                all describe the same index. The fair term premium is the fair premium at that maturity.
+              </li>
+            </ul>
+          </CardContent>
+        </Card>
+
         <Tabs defaultValue="global" className="w-full">
           <TabsList className="grid w-full grid-cols-4">
             <TabsTrigger value="global">Bonds Global</TabsTrigger>
@@ -387,31 +411,48 @@ export default function MethodologyPage() {
                 <CardTitle className="text-lg">Government Bonds (Bonds Global)</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="mb-4">For developed market government bonds, Credit Losses = 0 (assumed default-free).</p>
+                <p className="mb-4">
+                  For developed market government bonds, Credit Losses = 0 (assumed default-free). The bucket follows the
+                  government bond index of the base currency: US Treasuries (USD), euro area government bonds (EUR) or
+                  Swiss Confederation bonds (CHF).
+                </p>
                 <div className="grid md:grid-cols-2 gap-4">
                   <div className="bg-slate-50 p-4 rounded-lg">
                     <h4 className="font-semibold mb-2">Yield Component</h4>
                     <p className="font-mono text-sm bg-white p-2 rounded mb-2">Avg Yield = E[T-Bill] + Avg Term Premium</p>
-                    <p className="text-sm text-slate-600">The yield you earn from holding the bond. Term premium mean-reverts from current to fair value over time.</p>
+                    <p className="font-mono text-sm bg-white p-2 rounded mb-2">Avg Term Premium = Fair + 27.1% × (Current − Fair)</p>
+                    <p className="font-mono text-sm bg-white p-2 rounded mb-2">Current Term Premium = Current Yield − E[T-Bill]</p>
+                    <p className="text-sm text-slate-600">The yield earned over the horizon. The term premium starts at the level implied by today&apos;s yield and moves to its fair value; the yield earned is the average along that path.</p>
                   </div>
                   <div className="bg-slate-50 p-4 rounded-lg">
                     <h4 className="font-semibold mb-2">Roll Return</h4>
-                    <p className="font-mono text-sm bg-white p-2 rounded mb-2">Roll = (Term Premium / Maturity) × Duration</p>
-                    <p className="text-sm text-slate-600">Captures the "roll down" effect as bonds approach maturity.</p>
+                    <p className="font-mono text-sm bg-white p-2 rounded mb-2">Roll = (Avg Term Premium ÷ Maturity) × Duration</p>
+                    <p className="text-sm text-slate-600">Captures the roll-down as bonds approach maturity. Term Premium ÷ Maturity is the slope of the yield curve, so a shorter index has a steeper curve for the same premium.</p>
                   </div>
                   <div className="bg-slate-50 p-4 rounded-lg">
                     <h4 className="font-semibold mb-2">Valuation Return</h4>
-                    <p className="font-mono text-sm bg-white p-2 rounded mb-2">Val = -Duration × (ΔTerm Premium / Horizon)</p>
-                    <p className="text-sm text-slate-600">Capital gain/loss from yield changes. Rising yields = falling prices.</p>
+                    <p className="font-mono text-sm bg-white p-2 rounded mb-2">Val = −Duration × (Fair − Current Term Premium) × 97.4% ÷ 10</p>
+                    <p className="text-sm text-slate-600">Capital gain or loss as the term premium moves to fair value. A premium above its fair level is expected to fall: yields fall and prices rise.</p>
                   </div>
                   <div className="bg-slate-50 p-4 rounded-lg">
-                    <h4 className="font-semibold mb-2">Default Inputs</h4>
+                    <h4 className="font-semibold mb-2">Default Inputs (USD / EUR / CHF)</h4>
                     <ul className="text-sm space-y-1">
-                      <li>Current Yield: 3.5%</li>
-                      <li>Duration: 7.0 years</li>
-                      <li>Current Term Premium: 1.0%</li>
-                      <li>Fair Term Premium: 1.5%</li>
+                      <li>Current Yield: 4.95% / 3.66% / 0.50%</li>
+                      <li>Duration: 5.5 / 6.8 / 9.8 years</li>
+                      <li>Maturity: 7.5 / 8.5 / 10.3 years</li>
+                      <li>Fair Term Premium: 0.75% / 0.45% / 0.20%</li>
                     </ul>
+                  </div>
+                  <div className="bg-slate-50 p-4 rounded-lg col-span-2">
+                    <h4 className="font-semibold mb-2">Worked Example (defaults, USD)</h4>
+                    <div className="font-mono text-sm space-y-1">
+                      <div>Current Term Premium = 4.95% − 4.02% = 0.93%</div>
+                      <div>Avg Term Premium = 0.75% + 27.1% × (0.93% − 0.75%) = 0.80%</div>
+                      <div>Yield = 4.02% + 0.80% = 4.82%</div>
+                      <div>Roll Return = (0.80% ÷ 7.5) × 5.5 = 0.59%</div>
+                      <div>Valuation = −5.5 × (0.75% − 0.93%) × 97.4% ÷ 10 = +0.10%</div>
+                      <div className="font-semibold">E[Return] = 4.82% + 0.59% + 0.10% = 5.50% (components shown rounded)</div>
+                    </div>
                   </div>
                 </div>
               </CardContent>
@@ -424,7 +465,7 @@ export default function MethodologyPage() {
                 <CardTitle className="text-lg">High Yield Bonds</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="mb-4">High yield bonds follow the same framework but add a <strong>credit spread</strong>, which is earned as carry and repriced as it moves towards fair value, and <strong>credit losses</strong> from defaults. They always use the US T-Bill path.</p>
+                <p className="mb-4">High yield bonds follow the same framework but add a <strong>credit spread</strong>, which is earned as carry and repriced as it moves towards fair value, and <strong>credit losses</strong> from defaults. They always use the US T-Bill path. The credit spread has its own path (half of the gap closes, in a straight line) because spreads cycle around their average instead of settling at it.</p>
                 <div className="grid md:grid-cols-2 gap-4">
                   <div className="bg-slate-50 p-4 rounded-lg">
                     <h4 className="font-semibold mb-2">Credit Spread Carry</h4>
@@ -443,33 +484,42 @@ export default function MethodologyPage() {
                     <p className="text-sm text-slate-600">Annual expected loss from defaults.</p>
                   </div>
                   <div className="bg-slate-50 p-4 rounded-lg">
-                    <h4 className="font-semibold mb-2">Changing the Current Yield</h4>
+                    <h4 className="font-semibold mb-2">Term Premium</h4>
                     <p className="font-mono text-sm bg-white p-2 rounded mb-2">Current Term Premium = Current Yield − E[US T-Bill] − Credit Spread</p>
-                    <p className="text-sm text-slate-600">Applies only when the Current Yield is changed and no Current Term Premium is entered.</p>
+                    <p className="text-sm text-slate-600">What is left of today&apos;s yield after the T-Bill path and the credit spread. It is the reward for interest-rate risk at the index&apos;s short maturity, and drives the roll and the term premium valuation.</p>
                   </div>
                   <div className="bg-slate-50 p-4 rounded-lg col-span-2">
                     <h4 className="font-semibold mb-2">Default Inputs</h4>
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm">
-                      <div>Current Yield: 7.10%</div>
-                      <div>Duration: 3.0 years</div>
-                      <div>Current Term Premium: 1.00%</div>
-                      <div>Fair Term Premium: 1.00%</div>
-                      <div>Credit Spread: 2.60%</div>
+                      <div>Current Yield: 8.50%</div>
+                      <div>Duration: 3.1 years</div>
+                      <div>Maturity: 4.6 years</div>
+                      <div>Fair Term Premium: 0.45%</div>
+                      <div>Credit Spread: 3.59%</div>
                       <div>Fair Credit Spread: 4.00%</div>
                       <div>Default Rate: 3.40%</div>
                       <div>Recovery Rate: 40%</div>
-                      <div className="font-semibold">Avg Credit Spread: 2.95%</div>
+                      <div className="font-semibold">Current Term Premium: 0.89%</div>
+                      <div className="font-semibold">Avg Credit Spread: 3.69%</div>
                       <div className="font-semibold">Annual Credit Loss: 2.04%</div>
                     </div>
+                    <p className="text-sm text-slate-600 mt-2">
+                      Current Yield is the yield to worst and Credit Spread the option-adjusted spread of the
+                      ICE BofA US High Yield Index.
+                    </p>
                   </div>
                   <div className="bg-slate-50 p-4 rounded-lg col-span-2">
                     <h4 className="font-semibold mb-2">Worked Example (defaults, USD)</h4>
                     <div className="font-mono text-sm space-y-1">
-                      <div>Yield = 4.02% + 1.00% + 2.95% = 7.97%</div>
-                      <div>Roll Return = (1.00% ÷ 10) × 3.0 = 0.30%</div>
-                      <div>Valuation = 0.00% (term premium) − 3.0 × (4.00% − 2.60%) × 50% ÷ 10 = −0.21%</div>
+                      <div>Current Term Premium = 8.50% − 4.02% − 3.59% = 0.89%</div>
+                      <div>Avg Term Premium = 0.45% + 27.1% × (0.89% − 0.45%) = 0.57%</div>
+                      <div>Avg Credit Spread = 3.59% + ½ × 50% × (4.00% − 3.59%) = 3.69%</div>
+                      <div>Yield = 4.02% + 0.57% + 3.69% = 8.28%</div>
+                      <div>Roll Return = (0.57% ÷ 4.6) × 3.1 = 0.38%</div>
+                      <div>Term Premium Valuation = −3.1 × (0.45% − 0.89%) × 97.4% ÷ 10 = +0.13%</div>
+                      <div>Spread Valuation = −3.1 × (4.00% − 3.59%) × 50% ÷ 10 = −0.06%</div>
                       <div>Credit Loss = 3.40% × (1 − 40%) = 2.04%</div>
-                      <div className="font-semibold">E[Return] = 7.97% + 0.30% − 0.21% − 2.04% = 6.02%</div>
+                      <div className="font-semibold">E[Return] = 8.28% + 0.38% + 0.13% − 0.06% − 2.04% = 6.69%</div>
                     </div>
                   </div>
                 </div>
@@ -488,9 +538,14 @@ export default function MethodologyPage() {
                   they use <strong>US macro assumptions</strong> (not EM macro).
                 </p>
                 <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
-                  <p className="font-mono text-sm mb-2"><strong>Yield = E[US T-Bill] + Term Premium + EM Credit Spread (~2%)</strong></p>
+                  <p className="font-mono text-sm mb-2"><strong>Yield = E[US T-Bill] + EM Spread (2%) + Avg Term Premium</strong></p>
+                  <p className="font-mono text-sm mb-2"><strong>Current Term Premium = Current Yield − (E[US T-Bill] + EM Spread)</strong></p>
                   <p className="font-mono text-sm"><strong>Real Return = Nominal Return - US Inflation</strong></p>
                 </div>
+                <p className="text-sm text-slate-600 mb-4">
+                  Roll, valuation and credit loss follow the common rules above. The EM spread is a fixed 2% base; whatever
+                  today&apos;s index yield pays above that base rate is treated as the term premium and moves to its fair value.
+                </p>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm border-collapse">
                     <thead>
@@ -501,9 +556,11 @@ export default function MethodologyPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="border-b"><td className="p-2">Current Yield</td><td className="p-2">5.77%</td><td className="p-2">BBG EM USD Aggregate Index YTM</td></tr>
-                      <tr className="border-b"><td className="p-2">Duration</td><td className="p-2">5.5 years</td><td className="p-2">Typically shorter than DM</td></tr>
-                      <tr className="border-b"><td className="p-2">Default Rate</td><td className="p-2">2.8%</td><td className="p-2">EM hard currency sovereign default rate</td></tr>
+                      <tr className="border-b"><td className="p-2">Current Yield</td><td className="p-2">7.38%</td><td className="p-2">J.P. Morgan EMBI Global Diversified Core Index, yield to maturity</td></tr>
+                      <tr className="border-b"><td className="p-2">Duration</td><td className="p-2">6.2 years</td><td className="p-2">Effective duration of the index</td></tr>
+                      <tr className="border-b"><td className="p-2">Maturity</td><td className="p-2">10.4 years</td><td className="p-2">Weighted average maturity of the index</td></tr>
+                      <tr className="border-b"><td className="p-2">Fair Term Premium</td><td className="p-2">1.05%</td><td className="p-2">Fair premium over the 6.02% base rate at the index maturity</td></tr>
+                      <tr className="border-b"><td className="p-2">Default Rate</td><td className="p-2">3.4%</td><td className="p-2">EM hard currency sovereign default rate</td></tr>
                       <tr className="border-b"><td className="p-2">Recovery Rate</td><td className="p-2">55%</td><td className="p-2">Typical EM sovereign recovery</td></tr>
                     </tbody>
                   </table>
@@ -520,7 +577,8 @@ export default function MethodologyPage() {
               <CardContent>
                 <p className="mb-4">
                   Inflation-linked bonds switch regime based on base currency:
-                  <strong> USD base uses US TIPS</strong>, and <strong>EUR base uses EUR inflation-linked sovereigns</strong>.
+                  <strong> USD base uses US TIPS (1-10 year index)</strong>, and <strong>EUR base uses euro area inflation-linked sovereigns</strong>.
+                  The three common rules are applied to real yields.
                 </p>
                 <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
                   <p className="font-mono text-sm mb-2"><strong>E[Real Return] = Real Carry + Real Roll + Real Valuation + Liquidity/Technical</strong></p>
@@ -528,20 +586,55 @@ export default function MethodologyPage() {
                 </div>
                 <div className="grid md:grid-cols-2 gap-4">
                   <div className="bg-slate-50 p-4 rounded-lg">
+                    <h4 className="font-semibold mb-2">Real Carry</h4>
+                    <p className="font-mono text-sm bg-white p-2 rounded mb-2">Real Carry = E[Real T-Bill] + Avg Real Term Premium</p>
+                    <p className="font-mono text-sm bg-white p-2 rounded mb-2">E[Real T-Bill] = E[T-Bill] − E[Inflation]</p>
+                    <p className="font-mono text-sm bg-white p-2 rounded mb-2">Current Real Term Premium = Current Real Yield − E[Real T-Bill]</p>
+                    <p className="text-sm text-slate-600">The real term premium moves to its fair value on the same path as nominal bonds: Avg = Fair + 27.1% × (Current − Fair).</p>
+                  </div>
+                  <div className="bg-slate-50 p-4 rounded-lg">
+                    <h4 className="font-semibold mb-2">Real Roll and Real Valuation</h4>
+                    <p className="font-mono text-sm bg-white p-2 rounded mb-2">Real Roll = (Avg Real Term Premium ÷ Maturity) × Duration</p>
+                    <p className="font-mono text-sm bg-white p-2 rounded mb-2">Real Val = −Duration × (Fair − Current Real Term Premium) × 97.4% ÷ 10</p>
+                    <p className="text-sm text-slate-600">A real yield above the model&apos;s expected real short rate plus the fair premium is expected to fall, which lifts prices.</p>
+                  </div>
+                  <div className="bg-slate-50 p-4 rounded-lg">
                     <h4 className="font-semibold mb-2">USD (TIPS) Defaults</h4>
                     <ul className="text-sm space-y-1">
-                      <li>Current Real Yield: 2.10%</li>
-                      <li>Duration: 4.3 years</li>
+                      <li>Current Real Yield: 2.80%</li>
+                      <li>Duration: 4.2 years</li>
+                      <li>Maturity: 4.6 years</li>
+                      <li>Fair Real Term Premium: 0.35%</li>
                       <li>Index Lag Drag: 0.10%</li>
                     </ul>
                   </div>
                   <div className="bg-slate-50 p-4 rounded-lg">
                     <h4 className="font-semibold mb-2">EUR (ILBs) Defaults</h4>
                     <ul className="text-sm space-y-1">
-                      <li>Current Real Yield: 0.75%</li>
-                      <li>Duration: 7.5 years</li>
+                      <li>Current Real Yield: 1.86%</li>
+                      <li>Duration: 7.2 years</li>
+                      <li>Maturity: 7.8 years</li>
+                      <li>Fair Real Term Premium: 0.10%</li>
                       <li>Index Lag Drag: 0.15%</li>
                     </ul>
+                  </div>
+                  <div className="bg-slate-50 p-4 rounded-lg col-span-2">
+                    <h4 className="font-semibold mb-2">Worked Example (defaults, USD)</h4>
+                    <div className="font-mono text-sm space-y-1">
+                      <div>E[Real T-Bill] = 4.02% − 3.00% = 1.02%</div>
+                      <div>Current Real Term Premium = 2.80% − 1.02% = 1.78%</div>
+                      <div>Avg Real Term Premium = 0.35% + 27.1% × (1.78% − 0.35%) = 0.74%</div>
+                      <div>Real Carry = 1.02% + 0.74% = 1.76%</div>
+                      <div>Real Roll = (0.74% ÷ 4.6) × 4.2 = 0.67%</div>
+                      <div>Real Valuation = −4.2 × (0.35% − 1.78%) × 97.4% ÷ 10 = +0.58%</div>
+                      <div>E[Real Return] = 1.76% + 0.67% + 0.58% + 0.05% = 3.06%</div>
+                      <div className="font-semibold">E[Nominal Return] = 3.06% + 3.00% − 0.10% = 5.96%</div>
+                    </div>
+                    <p className="text-sm text-slate-600 mt-2">
+                      The valuation gain is large because today&apos;s real yield (2.80%) sits well above the expected real
+                      short rate (1.02%) plus the fair premium. It shrinks if the T-Bill forecast is raised, the inflation
+                      forecast is lowered, or the fair real term premium is raised.
+                    </p>
                   </div>
                 </div>
               </CardContent>
@@ -853,13 +946,13 @@ export default function MethodologyPage() {
             </thead>
             <tbody>
               <tr className="border-b"><td className="p-2 font-medium">Liquidity</td><td className="p-2">E[T-Bill] of the base currency</td><td className="p-2 text-right">= nominal return</td><td className="p-2 text-slate-600">Computed by the macro model. Cash earns its whole return as interest.</td></tr>
-              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Global (USD)</td><td className="p-2">Index average coupon</td><td className="p-2 text-right">3.32%</td><td className="p-2 text-slate-600">ICE US Treasury Core Bond Index (iShares U.S. Treasury Bond ETF, 16 Dec 2026)</td></tr>
-              <tr className="border-b"><td className="p-2 font-medium">Bonds Global (EUR)</td><td className="p-2">Index average coupon</td><td className="p-2 text-right">2.39%</td><td className="p-2 text-slate-600">Bloomberg Euro Treasury Bond Index (iShares Core € Govt Bond UCITS ETF, 16 Dec 2026)</td></tr>
-              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Global (CHF)</td><td className="p-2">Index average coupon</td><td className="p-2 text-right">0.99%</td><td className="p-2 text-slate-600">SBI Domestic Government 7-15 (iShares Swiss Domestic Government Bond 7-15 ETF, 17 Dec 2026). The 7-15 year bucket is the closest published match to the 9-year duration assumption.</td></tr>
+              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Global (USD)</td><td className="p-2">Index average coupon</td><td className="p-2 text-right">3.31%</td><td className="p-2 text-slate-600">ICE US Treasury Core Bond Index (iShares U.S. Treasury Bond ETF, 17 Dec 2026)</td></tr>
+              <tr className="border-b"><td className="p-2 font-medium">Bonds Global (EUR)</td><td className="p-2">Index average coupon</td><td className="p-2 text-right">2.39%</td><td className="p-2 text-slate-600">Bloomberg Euro Treasury Bond Index (iShares Core € Govt Bond UCITS ETF, 17 Dec 2026)</td></tr>
+              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Global (CHF)</td><td className="p-2">Index average coupon</td><td className="p-2 text-right">0.99%</td><td className="p-2 text-slate-600">SBI Domestic Government 7-15 (iShares Swiss Domestic Government Bond 7-15 ETF, 17 Dec 2026). No fund page for the all-maturity Swiss government index was found, so the 7-15 year index is used for every Swiss figure.</td></tr>
               <tr className="border-b"><td className="p-2 font-medium">Bonds HY</td><td className="p-2">Index average coupon</td><td className="p-2 text-right">6.85%</td><td className="p-2 text-slate-600">ICE BofA US High Yield Index (index characteristics on the SPDR Portfolio High Yield Bond ETF page, 17 Dec 2026)</td></tr>
-              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds EM</td><td className="p-2">Index average coupon</td><td className="p-2 text-right">5.63%</td><td className="p-2 text-slate-600">J.P. Morgan EMBI Global Diversified Core Index (iShares J.P. Morgan USD Emerging Markets Bond ETF, 16 Dec 2026)</td></tr>
+              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds EM</td><td className="p-2">Index average coupon</td><td className="p-2 text-right">5.63%</td><td className="p-2 text-slate-600">J.P. Morgan EMBI Global Diversified Core Index (iShares J.P. Morgan USD Emerging Markets Bond ETF, 17 Dec 2026)</td></tr>
               <tr className="border-b"><td className="p-2 font-medium">Bonds Inflation Linked (USD)</td><td className="p-2">Index average real coupon</td><td className="p-2 text-right">1.40%</td><td className="p-2 text-slate-600">Bloomberg 1-10 Year U.S. Government Inflation-Linked Bond Index (index characteristics on the SPDR Bloomberg 1-10 Year TIPS ETF page, 17 Dec 2026)</td></tr>
-              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Inflation Linked (EUR)</td><td className="p-2">Index average real coupon</td><td className="p-2 text-right">1.02%</td><td className="p-2 text-slate-600">Bloomberg Euro Government Inflation-Linked Bond Index (iShares € Inflation Linked Govt Bond UCITS ETF, 16 Dec 2026)</td></tr>
+              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Inflation Linked (EUR)</td><td className="p-2">Index average real coupon</td><td className="p-2 text-right">1.02%</td><td className="p-2 text-slate-600">Bloomberg Euro Government Inflation-Linked Bond Index (iShares € Inflation Linked Govt Bond UCITS ETF, 17 Dec 2026)</td></tr>
               <tr className="border-b"><td className="p-2 font-medium">Equity US / Europe / Japan / EM</td><td className="p-2">Dividend yield</td><td className="p-2 text-right">1.10% / 2.80% / 1.90% / 2.20%</td><td className="p-2 text-slate-600">The Dividend Yield input of the equity model (the same value is used by both equity models)</td></tr>
               <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Absolute Return</td><td className="p-2">None</td><td className="p-2 text-right">0.00%</td><td className="p-2 text-slate-600">Hedge funds are assumed to reinvest their returns rather than distribute them</td></tr>
             </tbody>
@@ -873,7 +966,7 @@ export default function MethodologyPage() {
               <li>
                 <strong>Income can be higher than the nominal return.</strong> The capital return is then negative.
                 High yield pays a 6.85% coupon but is expected to lose about 2% a year to defaults, and bonds priced
-                above par (Swiss government bonds: 0.99% coupon against a 0.40% yield) give the difference back as
+                above par (Swiss government bonds: 0.99% coupon against a 0.50% yield) give the difference back as
                 they pull to par.
               </li>
               <li>
@@ -890,7 +983,8 @@ export default function MethodologyPage() {
               </li>
               <li>
                 The bond coupons are editable under Bonds in the input panel (<em>Avg Coupon</em>). The defaults were
-                read from the pages of index-tracking funds in December 2026.
+                read from the pages of index-tracking funds on 17 December 2026, together with the yield, duration
+                and maturity of the same index.
               </li>
             </ul>
           </CardContent>
@@ -1010,16 +1104,17 @@ export default function MethodologyPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="border-b"><td className="p-2 font-medium">Current Yield</td><td className="p-2 text-right">4.60% / 3.00% / 0.40%</td><td className="p-2 text-right">7.10%</td><td className="p-2 text-right">6.00%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Duration (years)</td><td className="p-2 text-right">8.0 / 7.5 / 9.0</td><td className="p-2 text-right">3.0</td><td className="p-2 text-right">5.8</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Current Term Premium</td><td className="p-2 text-right">0.81% / 0.40% / -0.20%</td><td className="p-2 text-right">1.00%</td><td className="p-2 text-right">0.81%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Fair Term Premium</td><td className="p-2 text-right">1.00% / 0.50% / 0.20%</td><td className="p-2 text-right">1.00%</td><td className="p-2 text-right">1.00%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Credit Spread</td><td className="p-2 text-right">--</td><td className="p-2 text-right">2.60%</td><td className="p-2 text-right">--</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Fair Credit Spread</td><td className="p-2 text-right">--</td><td className="p-2 text-right">4.00%</td><td className="p-2 text-right">--</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Default Rate</td><td className="p-2 text-right">--</td><td className="p-2 text-right">3.40%</td><td className="p-2 text-right">3.40%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Recovery Rate</td><td className="p-2 text-right">--</td><td className="p-2 text-right">40.0%</td><td className="p-2 text-right">55.0%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Annual Credit Loss</td><td className="p-2 text-right">0.00%</td><td className="p-2 text-right">2.04%</td><td className="p-2 text-right">1.53%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Avg Coupon <span className="font-normal text-slate-500">(Income Return only)</span></td><td className="p-2 text-right">3.32% / 2.39% / 0.99%</td><td className="p-2 text-right">6.85%</td><td className="p-2 text-right">5.63%</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Current Yield</td><td className="p-2 text-right">4.95% / 3.66% / 0.50%</td><td className="p-2 text-right">8.50%</td><td className="p-2 text-right">7.38%</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Duration (years)</td><td className="p-2 text-right">5.5 / 6.8 / 9.8</td><td className="p-2 text-right">3.1</td><td className="p-2 text-right">6.2</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Maturity (years)</td><td className="p-2 text-right">7.5 / 8.5 / 10.3</td><td className="p-2 text-right">4.6</td><td className="p-2 text-right">10.4</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Fair Term Premium <span className="font-normal text-slate-500">(at index maturity)</span></td><td className="p-2 text-right">0.75% / 0.45% / 0.20%</td><td className="p-2 text-right">0.45%</td><td className="p-2 text-right">1.05%</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Current Term Premium <span className="font-normal text-slate-500">(derived, not an input)</span></td><td className="p-2 text-right">0.93% / 1.07% / -0.10%</td><td className="p-2 text-right">0.89%</td><td className="p-2 text-right">1.36%</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Credit Spread</td><td className="p-2 text-right">--</td><td className="p-2 text-right">3.59%</td><td className="p-2 text-right">--</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Fair Credit Spread</td><td className="p-2 text-right">--</td><td className="p-2 text-right">4.00%</td><td className="p-2 text-right">--</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Default Rate</td><td className="p-2 text-right">--</td><td className="p-2 text-right">3.40%</td><td className="p-2 text-right">3.40%</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Recovery Rate</td><td className="p-2 text-right">--</td><td className="p-2 text-right">40.0%</td><td className="p-2 text-right">55.0%</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Annual Credit Loss</td><td className="p-2 text-right">0.00%</td><td className="p-2 text-right">2.04%</td><td className="p-2 text-right">1.53%</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Avg Coupon <span className="font-normal text-slate-500">(Income Return only)</span></td><td className="p-2 text-right">3.31% / 2.39% / 0.99%</td><td className="p-2 text-right">6.85%</td><td className="p-2 text-right">5.63%</td></tr>
                     </tbody>
                   </table>
                 </div>
@@ -1032,25 +1127,58 @@ export default function MethodologyPage() {
                       Bonds EM uses US macro assumptions since they are USD-denominated hard currency bonds.
                     </p>
                     <p className="text-sm text-amber-700 mt-2">
-                      <strong>Bonds Global is regime-based:</strong> values shown as "USD / EUR / CHF".
-                      In USD mode the engine uses US Treasury / Global Aggregate assumptions and US macro;
-                      in EUR mode it switches to Bund / EUR sovereign aggregate assumptions and Eurozone macro;
-                      in CHF mode it uses Swiss Confederation (Eidgenossen) assumptions and Swiss macro —
-                      the flat Swiss curve gives a slightly negative current term premium (10y yield 0.40%
-                      vs E[T-Bill] 0.60%). No FX adjustment is applied in any mode — Bonds Global is treated
+                      <strong>Bonds Global is regime-based:</strong> values shown as USD / EUR / CHF.
+                      In USD mode the engine uses the US Treasury index and US macro; in EUR mode the euro area
+                      government bond index and Eurozone macro; in CHF mode Swiss Confederation (Eidgenossen) bonds
+                      and Swiss macro. The flat Swiss curve gives a slightly negative current term premium (yield 0.50%
+                      vs E[T-Bill] 0.60%). No FX adjustment is applied in any mode: Bonds Global is treated
                       as a native-currency asset.
+                    </p>
+                    <p className="text-sm text-amber-700 mt-2">
+                      <strong>Current Term Premium</strong> is shown for reference. It is derived from the Current Yield
+                      and the T-Bill forecast and cannot be entered. <strong>Fair Term Premium</strong> is the fair
+                      premium at the index maturity: the 10-year fair premium (1.00% USD, 0.50% EUR, 0.20% CHF)
+                      scaled by Maturity ÷ 10 and rounded to 0.05%.
                     </p>
                   </CardContent>
                 </Card>
+
+                <h4 className="font-semibold mt-6 mb-2">Where the bond defaults come from</h4>
+                <p className="text-sm text-slate-600 mb-2">
+                  Yield, duration, maturity and coupon of each bucket describe one reference index. They were read
+                  from the pages of funds that track the index, all as of 17 December 2026.
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm border-collapse">
+                    <thead>
+                      <tr className="bg-slate-800 text-white">
+                        <th className="p-2 text-left">Bucket</th>
+                        <th className="p-2 text-left">Reference index</th>
+                        <th className="p-2 text-left">Read from</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr className="border-b"><td className="p-2 font-medium">Bonds Global (USD)</td><td className="p-2">ICE US Treasury Core Bond Index</td><td className="p-2 text-slate-600">iShares U.S. Treasury Bond ETF</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Global (EUR)</td><td className="p-2">Bloomberg Euro Treasury Bond Index</td><td className="p-2 text-slate-600">iShares Core € Govt Bond UCITS ETF. The index holds all euro area governments, so its yield includes the spread of France, Italy and Spain over Germany.</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Bonds Global (CHF)</td><td className="p-2">SBI Domestic Government 7-15</td><td className="p-2 text-slate-600">iShares Swiss Domestic Government Bond 7-15 ETF</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds HY</td><td className="p-2">ICE BofA US High Yield Index</td><td className="p-2 text-slate-600">Index characteristics on the SPDR Portfolio High Yield Bond ETF page: yield to worst, option-adjusted duration and spread</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Bonds EM</td><td className="p-2">J.P. Morgan EMBI Global Diversified Core Index</td><td className="p-2 text-slate-600">iShares J.P. Morgan USD Emerging Markets Bond ETF</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Inflation Linked (USD)</td><td className="p-2">Bloomberg 1-10 Year U.S. Government Inflation-Linked Bond Index</td><td className="p-2 text-slate-600">Index characteristics on the SPDR Bloomberg 1-10 Year TIPS ETF page. That page gives no real yield, so the real yield is that of the all-maturity TIPS index (iShares TIPS Bond ETF).</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Bonds Inflation Linked (EUR)</td><td className="p-2">Bloomberg Euro Government Inflation-Linked Bond Index</td><td className="p-2 text-slate-600">iShares € Inflation Linked Govt Bond UCITS ETF</td></tr>
+                    </tbody>
+                  </table>
+                </div>
 
                 <Card className="bg-blue-50 border-blue-200 mt-4">
                   <CardContent className="pt-4">
                     <p className="text-sm text-blue-700">
                       <strong>Bonds Inflation Linked:</strong> Defaults are regime-specific. In USD base mode, the model uses
                       US TIPS assumptions; in EUR base mode, it uses EUR inflation-linked sovereign assumptions.
-                      Inputs include current real yield, duration, real term premium, inflation beta, index lag drag,
-                      and liquidity/technical adjustment, plus the average real coupon (1.40% USD / 1.02% EUR) that
-                      sets the Income Return. <strong>Not offered in CHF base:</strong> Switzerland has no
+                      Defaults (USD / EUR): current real yield 2.80% / 1.86%, duration 4.2 / 7.2 years, maturity
+                      4.6 / 7.8 years, fair real term premium 0.35% / 0.10%, inflation beta 1.00, index lag drag
+                      0.10% / 0.15%, liquidity/technical 0.05% / 0.10%, and the average real coupon
+                      (1.40% / 1.02%) that sets the Income Return. The current real term premium is derived:
+                      Current Real Yield − (E[T-Bill] − E[Inflation]). <strong>Not offered in CHF base:</strong> Switzerland has no
                       domestic inflation-linked government bond market, so CHF results contain 9 asset classes.
                     </p>
                   </CardContent>
@@ -1195,8 +1323,8 @@ export default function MethodologyPage() {
                       <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Current / long-term weights</td><td className="p-2 text-right">30% / 70%</td><td className="p-2 text-slate-600">Macro: E[Inflation] and E[T-Bill] = 30% × current + 70% × long-term</td></tr>
                       <tr className="border-b"><td className="p-2 font-medium">T-Bill rate floor</td><td className="p-2 text-right">-0.75%</td><td className="p-2 text-slate-600">Macro: lower bound on the long-term T-Bill rate</td></tr>
                       <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Global GDP weights</td><td className="p-2 text-right">US 26 / Eurozone 15 / Japan 5 / EM 40</td><td className="p-2 text-slate-600">Global GDP growth (rescaled to 100%), which caps RA equity earnings growth</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Bond index maturity</td><td className="p-2 text-right">10 years</td><td className="p-2 text-slate-600">Bond roll return: Roll = (Term Premium ÷ Maturity) × Duration</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Term premium path</td><td className="p-2 text-right">Current in year 1, fair from year 2</td><td className="p-2 text-slate-600">Bond yield: Avg Term Premium = (Current + 9 × Fair) ÷ 10</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Term premium gap closed each month</td><td className="p-2 text-right">3%</td><td className="p-2 text-slate-600">Bonds: the one path the term premium follows from its current level to fair value. The two rows below follow from it</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Term premium current weight</td><td className="p-2 text-right">27.1%</td><td className="p-2 text-slate-600">Bond yield and roll: average share of the gap still open over the horizon. Avg Term Premium = Fair + 27.1% × (Current − Fair)</td></tr>
                       <tr className="border-b"><td className="p-2 font-medium">Term premium reversion</td><td className="p-2 text-right">97.4%</td><td className="p-2 text-slate-600">Bond valuation: share of the gap to fair value closed over the horizon (3% a month for 120 months)</td></tr>
                       <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Credit spread reversion</td><td className="p-2 text-right">50%</td><td className="p-2 text-slate-600">Bonds HY: share of the gap to the fair credit spread closed over the horizon. Sets both the average spread earned as carry and the spread valuation</td></tr>
                       <tr className="border-b"><td className="p-2 font-medium">EM spread over US T-Bill</td><td className="p-2 text-right">2.00%</td><td className="p-2 text-slate-600">Bonds EM yield: added to the US T-Bill path</td></tr>

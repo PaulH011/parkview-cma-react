@@ -422,8 +422,8 @@ export const useInputStore = create<InputState>((set, get) => ({
         if (value === undefined) continue;
         const defaultValue = bondDefaults[key as keyof BondInputs];
         if (defaultValue !== undefined && isDifferent(value as number, defaultValue as number)) {
-          // Duration stays as-is, others convert to decimal
-          if (key === 'duration') {
+          // Duration and maturity are in years, others convert to decimal
+          if (key === 'duration' || key === 'maturity') {
             bondOverrides[key as keyof BondInputs] = value as number;
           } else {
             bondOverrides[key as keyof BondInputs] = (value as number) / 100;
@@ -451,7 +451,7 @@ export const useInputStore = create<InputState>((set, get) => ({
         // Fetched defaults may predate a field (e.g. coupon_rate) — skip if absent
         if (value === undefined || defaultValue === undefined) continue;
         if (isDifferent(value as number, defaultValue as number)) {
-          if (key === 'duration') {
+          if (key === 'duration' || key === 'maturity') {
             regimeOverrides[key as keyof BondGlobalRegimeInputs] = value as number;
           } else {
             regimeOverrides[key as keyof BondGlobalRegimeInputs] = (value as number) / 100;
@@ -479,7 +479,7 @@ export const useInputStore = create<InputState>((set, get) => ({
         // Fetched defaults may predate a field (e.g. coupon_rate) — skip if absent
         if (value === undefined || defaultValue === undefined) continue;
         if (isDifferent(value as number, defaultValue as number)) {
-          if (key === 'duration' || key === 'inflation_beta') {
+          if (key === 'duration' || key === 'maturity' || key === 'inflation_beta') {
             regimeOverrides[key as keyof InflationLinkedRegimeInputs] = value as number;
           } else {
             regimeOverrides[key as keyof InflationLinkedRegimeInputs] = (value as number) / 100;

@@ -41,7 +41,11 @@ export interface MacroInputs {
 export interface BondInputs {
   current_yield: number;
   duration: number;
+  /** Average index maturity in years: sets the slope of the roll-down */
+  maturity?: number;
+  /** @deprecated No longer an input: derived from the current yield. Kept so older saved scenarios still load. */
   current_term_premium?: number;
+  /** Fair term premium at the index's own maturity */
   fair_term_premium?: number;
   credit_spread?: number;
   fair_credit_spread?: number;
@@ -55,7 +59,11 @@ export interface BondInputs {
 export interface BondGlobalRegimeInputs {
   current_yield: number;
   duration: number;
-  current_term_premium: number;
+  /** Average index maturity in years: sets the slope of the roll-down */
+  maturity?: number;
+  /** @deprecated No longer an input: derived from the current yield. Kept so older saved scenarios still load. */
+  current_term_premium?: number;
+  /** Fair term premium at the index's own maturity */
   fair_term_premium: number;
   /** Index average coupon: drives the Income Return column only */
   coupon_rate?: number;
@@ -70,7 +78,11 @@ export interface BondGlobalInputs {
 export interface InflationLinkedRegimeInputs {
   current_real_yield: number;
   duration: number;
-  current_real_term_premium: number;
+  /** Average index maturity in years: sets the slope of the roll-down */
+  maturity?: number;
+  /** @deprecated No longer an input: derived from the real yield. Kept so older saved scenarios still load. */
+  current_real_term_premium?: number;
+  /** Fair real term premium at the index's own maturity */
   fair_real_term_premium: number;
   inflation_beta: number;
   index_lag_drag: number;

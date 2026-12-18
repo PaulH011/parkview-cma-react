@@ -57,6 +57,55 @@ function CouponField({
   );
 }
 
+/** Average index maturity: sets the slope of the roll-down */
+function MaturityField({
+  value,
+  defaultValue,
+  dataField,
+  onChange,
+}: {
+  value: number | undefined;
+  defaultValue: number | undefined;
+  dataField: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Label className="text-xs flex items-center gap-1">
+        Maturity (years)
+        <HoverCard openDelay={200}>
+          <HoverCardTrigger asChild>
+            <Info className="h-3 w-3 text-slate-400 cursor-help" />
+          </HoverCardTrigger>
+          <HoverCardContent className="text-xs w-64">
+            <p>Average maturity of the index. The roll return uses the slope <strong>Term Premium ÷ Maturity</strong>.</p>
+            <p className="mt-1 text-slate-500">A shorter maturity means a steeper curve and more roll-down for the same term premium.</p>
+          </HoverCardContent>
+        </HoverCard>
+      </Label>
+      <Input
+        type="number"
+        step="0.1"
+        value={value ?? defaultValue ?? ''}
+        data-field={dataField}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-8 text-sm"
+      />
+      <p className="text-xs text-slate-400">Default: {defaultValue} yrs</p>
+    </div>
+  );
+}
+
+/** Explains that the current term premium is derived, not entered */
+function DerivedTermPremiumNote({ formula }: { formula: string }) {
+  return (
+    <p className="text-xs text-slate-500">
+      The current term premium is not entered. The model derives it from the yield above:{' '}
+      <span className="font-mono">{formula}</span>. Its value is shown in the component breakdown of the results.
+    </p>
+  );
+}
+
 function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | 'inflation_linked'> }) {
   const { bonds, setBondValue, advancedMode } = useInputStore();
   const inputs = bonds[bondType];
@@ -101,6 +150,19 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
             />
             <p className="text-xs text-slate-400">Default: {defaults.duration} yrs</p>
           </div>
+
+          <MaturityField
+            value={inputs.maturity}
+            defaultValue={defaults.maturity}
+            dataField={`bonds.${bondType}.maturity`}
+            onChange={(value) => handleChange('maturity', value)}
+          />
+          <CouponField
+            value={inputs.coupon_rate}
+            defaultValue={defaults.coupon_rate}
+            dataField={`bonds.${bondType}.coupon_rate`}
+            onChange={(value) => handleChange('coupon_rate', value)}
+          />
         </div>
 
         {/* Credit-specific inputs for HY and EM */}
@@ -133,15 +195,6 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
             </div>
           </div>
         )}
-
-        <div className="grid grid-cols-2 gap-3">
-          <CouponField
-            value={inputs.coupon_rate}
-            defaultValue={defaults.coupon_rate}
-            dataField={`bonds.${bondType}.coupon_rate`}
-            onChange={(value) => handleChange('coupon_rate', value)}
-          />
-        </div>
       </div>
 
       {/* Advanced Building Blocks */}
@@ -154,29 +207,25 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs">Current Term Premium (%)</Label>
-                <Input
-                  type="number"
-                  step="0.1"
-                  value={inputs.current_term_premium ?? defaults.current_term_premium}
-                  data-field={`bonds.${bondType}.current_term_premium`}
-                  onChange={(e) => handleChange('current_term_premium', e.target.value)}
-                  className="h-8 text-sm"
-                />
-              </div>
-
-              <div className="space-y-1.5">
                 <Label className="text-xs">Fair Term Premium (%)</Label>
                 <Input
                   type="number"
-                  step="0.1"
+                  step="0.05"
                   value={inputs.fair_term_premium ?? defaults.fair_term_premium}
                   data-field={`bonds.${bondType}.fair_term_premium`}
                   onChange={(e) => handleChange('fair_term_premium', e.target.value)}
                   className="h-8 text-sm"
                 />
+                <p className="text-xs text-slate-400">Default: {defaults.fair_term_premium}% (at index maturity)</p>
               </div>
             </div>
+            <DerivedTermPremiumNote
+              formula={
+                bondType === 'hy'
+                  ? 'Current Yield − E[US T-Bill] − Credit Spread'
+                  : 'Current Yield − (E[US T-Bill] + EM Spread)'
+              }
+            />
 
             {/* Credit spread inputs for HY */}
             {bondType === 'hy' && (
@@ -191,6 +240,7 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
                     onChange={(e) => handleChange('credit_spread', e.target.value)}
                     className="h-8 text-sm"
                   />
+                  <p className="text-xs text-slate-400">Default: {defaults.credit_spread}%</p>
                 </div>
 
                 <div className="space-y-1.5">
@@ -214,6 +264,7 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
                     onChange={(e) => handleChange('fair_credit_spread', e.target.value)}
                     className="h-8 text-sm"
                   />
+                  <p className="text-xs text-slate-400">Default: {defaults.fair_credit_spread}%</p>
                 </div>
               </div>
             )}
@@ -242,9 +293,9 @@ function BondGlobalInputs() {
     <div className="space-y-4">
       <div className="rounded-md border bg-blue-50 border-blue-200 px-3 py-2 text-xs text-blue-800">
         {activeRegime === 'usd'
-          ? 'USD mode: using US Treasury / Global Aggregate assumptions'
+          ? 'USD mode: using US Treasury index assumptions'
           : activeRegime === 'eur'
-            ? 'EUR mode: using Bund / EUR sovereign aggregate assumptions'
+            ? 'EUR mode: using euro government bond index assumptions'
             : 'CHF mode: using Swiss Confederation (Eidgenossen) assumptions'}
       </div>
 
@@ -275,6 +326,12 @@ function BondGlobalInputs() {
             />
             <p className="text-xs text-slate-400">Default: {defaults.duration} yrs</p>
           </div>
+          <MaturityField
+            value={inputs.maturity}
+            defaultValue={defaults.maturity}
+            dataField="bonds.global.maturity"
+            onChange={(value) => handleChange('maturity', value)}
+          />
           <CouponField
             value={inputs.coupon_rate}
             defaultValue={defaults.coupon_rate}
@@ -291,28 +348,19 @@ function BondGlobalInputs() {
             <h4 className="text-sm font-medium text-slate-700">Building Blocks</h4>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs">Current Term Premium (%)</Label>
-                <Input
-                  type="number"
-                  step="0.1"
-                  value={inputs.current_term_premium}
-                  data-field="bonds.global.current_term_premium"
-                  onChange={(e) => handleChange('current_term_premium', e.target.value)}
-                  className="h-8 text-sm"
-                />
-              </div>
-              <div className="space-y-1.5">
                 <Label className="text-xs">Fair Term Premium (%)</Label>
                 <Input
                   type="number"
-                  step="0.1"
+                  step="0.05"
                   value={inputs.fair_term_premium}
                   data-field="bonds.global.fair_term_premium"
                   onChange={(e) => handleChange('fair_term_premium', e.target.value)}
                   className="h-8 text-sm"
                 />
+                <p className="text-xs text-slate-400">Default: {defaults.fair_term_premium}% (at index maturity)</p>
               </div>
             </div>
+            <DerivedTermPremiumNote formula="Current Yield − E[T-Bill]" />
           </div>
         </>
       )}
@@ -347,7 +395,7 @@ function InflationLinkedInputs() {
   return (
     <div className="space-y-4">
       <div className="rounded-md border bg-blue-50 border-blue-200 px-3 py-2 text-xs text-blue-800">
-        {activeRegime === 'usd' ? 'USD mode: using TIPS assumptions' : 'EUR mode: using EUR inflation-linked assumptions'}
+        {activeRegime === 'usd' ? 'USD mode: using 1-10 year TIPS index assumptions' : 'EUR mode: using euro inflation-linked index assumptions'}
       </div>
 
       <div className="space-y-3">
@@ -378,6 +426,12 @@ function InflationLinkedInputs() {
             />
             <p className="text-xs text-slate-400">Default: {defaults.duration} yrs</p>
           </div>
+          <MaturityField
+            value={inputs.maturity}
+            defaultValue={defaults.maturity}
+            dataField="bonds.inflation_linked.maturity"
+            onChange={(value) => handleChange('maturity', value)}
+          />
           <CouponField
             value={inputs.coupon_rate}
             defaultValue={defaults.coupon_rate}
@@ -394,17 +448,6 @@ function InflationLinkedInputs() {
             <h4 className="text-sm font-medium text-slate-700">Building Blocks</h4>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs">Current Real Term Premium (%)</Label>
-                <Input
-                  type="number"
-                  step="0.05"
-                  value={inputs.current_real_term_premium}
-                  data-field="bonds.inflation_linked.current_real_term_premium"
-                  onChange={(e) => handleChange('current_real_term_premium', e.target.value)}
-                  className="h-8 text-sm"
-                />
-              </div>
-              <div className="space-y-1.5">
                 <Label className="text-xs">Fair Real Term Premium (%)</Label>
                 <Input
                   type="number"
@@ -414,6 +457,7 @@ function InflationLinkedInputs() {
                   onChange={(e) => handleChange('fair_real_term_premium', e.target.value)}
                   className="h-8 text-sm"
                 />
+                <p className="text-xs text-slate-400">Default: {defaults.fair_real_term_premium}% (at index maturity)</p>
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs">Inflation Beta (x)</Label>
@@ -449,6 +493,7 @@ function InflationLinkedInputs() {
                 />
               </div>
             </div>
+            <DerivedTermPremiumNote formula="Current Real Yield − (E[T-Bill] − E[Inflation])" />
           </div>
         </>
       )}
