@@ -83,81 +83,90 @@ export const DEFAULT_INPUTS: AllInputs = {
     },
   },
   bonds: {
-    // Q2 2026 defaults. Term-premium fields are set so the model's
-    // avg_yield = E[T-Bill] + avg_TP equals the stated current_yield
-    // (current_TP = fair_TP = current_yield - E[T-Bill]).
+    // Each bucket describes its reference index, read from the pages of
+    // index-tracking funds on 17 Dec 2026 (yield, duration, maturity, coupon).
+    // The current term premium is not an input: the model derives it as
+    // current_yield - E[T-Bill] (- credit_spread for high yield).
+    // fair_term_premium is the fair premium at the index's own maturity:
+    // a 10-year fair premium scaled by maturity / 10.
     global: {
-      // Regime-based: USD = US Treasury / Global Agg, EUR = Bund / EUR sovereign agg
+      // ICE US Treasury Core Bond Index (iShares GOVT)
       usd: {
-        current_yield: 4.60,           // US 10y UST proxy
-        duration: 8.0,
-        // TP normalizes upward (0.81 -> 1.00) over horizon
-        current_term_premium: 0.81,
-        fair_term_premium: 1.00,
-        coupon_rate: 3.32,             // ICE US Treasury Core (iShares GOVT), Dec 2026
+        current_yield: 4.95,
+        duration: 5.5,
+        maturity: 7.5,
+        fair_term_premium: 0.75,       // 1.00 at 10 years
+        coupon_rate: 3.31,
       },
+      // Bloomberg Euro Treasury Bond Index (iShares Core EUR Govt Bond)
       eur: {
-        current_yield: 3.00,           // 10y Bund
-        duration: 7.5,
-        // TP normalizes upward 0.40 -> 0.50 over horizon
-        current_term_premium: 0.40,
-        fair_term_premium: 0.50,
-        coupon_rate: 2.39,             // Bloomberg Euro Treasury (iShares Core EUR Govt), Dec 2026
+        current_yield: 3.66,
+        duration: 6.8,
+        maturity: 8.5,
+        fair_term_premium: 0.45,       // 0.50 at 10 years
+        coupon_rate: 2.39,
       },
+      // SBI Domestic Government 7-15 (iShares Swiss Domestic Government Bond 7-15)
       chf: {
-        current_yield: 0.40,           // 10y Swiss Confederation (Eidgenosse, Jul 2026)
-        duration: 9.0,                 // SBI domestic government is long-duration (~9-10y)
-        // Flat Swiss curve: TP normalizes -0.20 -> 0.20 over horizon
-        current_term_premium: -0.20,
+        current_yield: 0.50,
+        duration: 9.8,
+        maturity: 10.3,
+        // Flat Swiss curve: the implied term premium is slightly negative
         fair_term_premium: 0.20,
-        coupon_rate: 0.99,             // SBI Domestic Government 7-15 (iShares), Dec 2026
+        coupon_rate: 0.99,
       },
     },
+    // ICE BofA US High Yield Index (index characteristics on the SPDR SPHY page)
     hy: {
-      current_yield: 7.10,
-      duration: 3.0,
-      // TP represents duration risk only. Credit risk is captured by the
-      // credit spread (earned as carry and repriced) and credit_loss.
-      // Yield component ~8% = T-Bill + TP + average credit spread.
-      current_term_premium: 1.00,
-      fair_term_premium: 1.00,
-      credit_spread: 2.60,
+      current_yield: 8.50,             // yield to worst
+      duration: 3.1,                   // option-adjusted
+      maturity: 4.6,
+      // The term premium is duration risk only: yield - T-Bill - credit spread.
+      // Credit risk is captured by the credit spread (earned as carry and
+      // repriced) and credit_loss.
+      fair_term_premium: 0.45,         // 1.00 at 10 years
+      credit_spread: 3.59,             // option-adjusted spread
       fair_credit_spread: 4.00,
       default_rate: 3.40,
       recovery_rate: 40.0,
-      coupon_rate: 6.85,               // ICE BofA US High Yield index (SPDR SPHY), Dec 2026
+      coupon_rate: 6.85,
     },
+    // J.P. Morgan EMBI Global Diversified Core Index (iShares EMB)
     em: {
-      current_yield: 6.00,             // EM USD-denominated sovereign aggregate
-      duration: 5.8,
-      // EM model adds em_spread=2% on top of US T-Bill internally.
-      // Base rate = 4+2 = 6%. TP rises from 0.81 -> 1.00 over horizon.
-      current_term_premium: 0.81,
-      fair_term_premium: 1.00,
+      current_yield: 7.38,
+      duration: 6.2,
+      maturity: 10.4,
+      // EM model adds em_spread=2% on top of the US T-Bill internally;
+      // the yield above that base rate is the term premium.
+      fair_term_premium: 1.05,         // 1.00 at 10 years
       default_rate: 3.40,
       recovery_rate: 55.0,
-      coupon_rate: 5.63,               // J.P. Morgan EMBI Global Diversified Core (iShares EMB), Dec 2026
+      coupon_rate: 5.63,
     },
     inflation_linked: {
+      // Current real term premium is derived: real yield - (E[T-Bill] - E[Inflation]).
+      // Bloomberg 1-10 Year US TIPS Index (index characteristics on the SPDR TIPX page);
+      // real yield is that of the all-maturity TIPS index (iShares TIP).
       usd: {
-        current_real_yield: 2.10,      // 10y TIPS
-        duration: 4.3,
-        current_real_term_premium: 0.80,
-        fair_real_term_premium: 0.80,
+        current_real_yield: 2.80,
+        duration: 4.2,
+        maturity: 4.6,
+        fair_real_term_premium: 0.35,  // 0.80 at 10 years
         inflation_beta: 1.00,
         index_lag_drag: 0.10,
         liquidity_technical: 0.05,
-        coupon_rate: 1.40,             // real; Bloomberg 1-10 Year US TIPS index (SPDR TIPX), Dec 2026
+        coupon_rate: 1.40,
       },
+      // Bloomberg Euro Government Inflation-Linked Bond Index (iShares IBCI)
       eur: {
-        current_real_yield: 0.75,
-        duration: 7.5,
-        current_real_term_premium: 0.15,
+        current_real_yield: 1.86,
+        duration: 7.2,
+        maturity: 7.8,
         fair_real_term_premium: 0.10,
         inflation_beta: 1.00,
         index_lag_drag: 0.15,
         liquidity_technical: 0.10,
-        coupon_rate: 1.02,             // real; Bloomberg Euro Govt Inflation-Linked (iShares IBCI), Dec 2026
+        coupon_rate: 1.02,
       },
     },
   },

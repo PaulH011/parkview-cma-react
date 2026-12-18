@@ -382,17 +382,8 @@
     "category": "Bonds",
     "subcategory": "Global",
     "unit": "%",
-    "source_description": "Estimated long-run fair value term premium for global investment-grade bonds.",
+    "source_description": "Estimated long-run fair value term premium at the index maturity (a 10-year fair premium scaled by maturity / 10). The current term premium is derived by the model from the current yield.",
     "lookup_hint": "Fair value term premium for global government bonds",
-    "source_url": "https://www.newyorkfed.org/research/data_indicators/term-premia-tabs"
-  },
-  "bonds.global.current_term_premium": {
-    "display_name": "Global Bonds Current Term Premium",
-    "category": "Bonds",
-    "subcategory": "Global",
-    "unit": "%",
-    "source_description": "Current term premium estimate. Adrian, Crump, Moench model (NY Fed) or equivalent.",
-    "lookup_hint": "Current US Treasury term premium estimate (ACM model)",
     "source_url": "https://www.newyorkfed.org/research/data_indicators/term-premia-tabs"
   },
   "bonds.hy.current_yield": {
@@ -409,9 +400,18 @@
     "category": "Bonds",
     "subcategory": "High Yield",
     "unit": "years",
-    "source_description": "ICE BofA US High Yield Index effective duration.",
+    "source_description": "ICE BofA US High Yield Index option-adjusted duration.",
     "lookup_hint": "US high yield bond index duration",
-    "source_url": "https://fred.stlouisfed.org/series/BAMLH0A0HYM2EY"
+    "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-spdr-portfolio-high-yield-bond-index-etf-sphy"
+  },
+  "bonds.hy.maturity": {
+    "display_name": "High Yield Maturity",
+    "category": "Bonds",
+    "subcategory": "High Yield",
+    "unit": "years",
+    "source_description": "ICE BofA US High Yield Index average maturity (index characteristics on the SPDR Portfolio High Yield Bond ETF page). Sets the slope of the roll-down.",
+    "lookup_hint": "ICE BofA US High Yield Index average maturity in years",
+    "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-spdr-portfolio-high-yield-bond-index-etf-sphy"
   },
   "bonds.hy.credit_spread": {
     "display_name": "High Yield Credit Spread",
@@ -476,22 +476,22 @@
     "lookup_hint": "JPMorgan EMBI Global Diversified duration",
     "source_url": "https://www.ishares.com/us/products/239572/ishares-jp-morgan-usd-emerging-markets-bond-etf"
   },
+  "bonds.em.maturity": {
+    "display_name": "EM Bonds Maturity",
+    "category": "Bonds",
+    "subcategory": "EM Bonds",
+    "unit": "years",
+    "source_description": "J.P. Morgan EMBI Global Diversified Core Index weighted average maturity (iShares EMB). Sets the slope of the roll-down.",
+    "lookup_hint": "JPMorgan EMBI Global Diversified weighted average maturity in years",
+    "source_url": "https://www.ishares.com/us/products/239572/ishares-jp-morgan-usd-emerging-markets-bond-etf"
+  },
   "bonds.em.fair_term_premium": {
     "display_name": "EM Bonds Fair Term Premium",
     "category": "Bonds",
     "subcategory": "EM Bonds",
     "unit": "%",
-    "source_description": "Estimated fair value term/credit premium for EM sovereign bonds.",
+    "source_description": "Estimated fair value premium of EM sovereign yields over the US T-Bill + 2% base rate, at the index maturity. The current premium is derived by the model from the current yield.",
     "lookup_hint": "Fair value term premium for EM sovereign bonds",
-    "source_url": "https://fred.stlouisfed.org/series/BAMLEMCBPIOAS"
-  },
-  "bonds.em.current_term_premium": {
-    "display_name": "EM Bonds Current Term Premium",
-    "category": "Bonds",
-    "subcategory": "EM Bonds",
-    "unit": "%",
-    "source_description": "Current EM term/spread premium estimate over risk-free.",
-    "lookup_hint": "Current EM bond spread over US Treasuries",
     "source_url": "https://fred.stlouisfed.org/series/BAMLEMCBPIOAS"
   },
   "bonds.em.default_rate": {

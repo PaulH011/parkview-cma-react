@@ -99,36 +99,25 @@ class BondModel(ABC):
         """
         inputs = self.get_inputs()
 
-        # Get current term premium from inputs
-        base_term_premium = inputs.get('current_term_premium',
-                                       TrackedValue(0.015, InputSource.DEFAULT))
+        # The current term premium is never an input: it is whatever the
+        # observed yield implies once the expected short rate (and any other
+        # yield leg the model carries, e.g. the HY credit spread) is taken out.
+        # A view on the short rate therefore shows up as a richer or cheaper
+        # term premium, and so as a valuation effect.
+        current_term_premium = TrackedValue(
+            self._implied_term_premium(current_yield, tbill_forecast, inputs),
+            InputSource.COMPUTED
+        )
 
-        # If yield was overridden but TP was NOT directly overridden,
-        # derive implied TP from the overridden yield: TP = yield - T-Bill
-        # (less any other yield leg the model carries, e.g. the HY credit spread)
-        if (current_yield_source == InputSource.OVERRIDE
-                and base_term_premium.source != InputSource.OVERRIDE):
-            implied_tp = self._implied_term_premium(current_yield, tbill_forecast, inputs)
-            current_term_premium = TrackedValue(implied_tp, InputSource.COMPUTED)
-        else:
-            # TP was directly overridden (or nothing was overridden) — use as-is
-            current_term_premium = base_term_premium
-
-        # Fair term premium (long-term average)
+        # Fair term premium at the index's own maturity (long-term average)
         fair_term_premium = inputs.get('fair_term_premium',
                                        TrackedValue(0.015, InputSource.DEFAULT))
 
-        # Term premium mean reversion
-        # Use exponential decay toward fair value
-        mean_reversion = self.overrides.get_mean_reversion_params()
-        reversion_speed = abs(mean_reversion.get('bond_term_premium_bounds', (-0.05, -0.015))[0])
-
-        # Average term premium over horizon (decaying from current toward fair)
-        avg_term_premium = self._average_mean_reverting_value(
-            current_term_premium.value,
-            fair_term_premium.value,
-            reversion_speed,
-            forecast_horizon
+        # Average term premium earned over the horizon, on the same reversion
+        # path that drives the valuation return
+        _, avg_gap_weight = self._term_premium_path(forecast_horizon)
+        avg_term_premium = fair_term_premium.value + avg_gap_weight * (
+            current_term_premium.value - fair_term_premium.value
         )
 
         # Average yield = T-Bill + average term premium
@@ -139,9 +128,35 @@ class BondModel(ABC):
             'tbill_forecast': TrackedValue(tbill_forecast, InputSource.COMPUTED),
             'current_term_premium': current_term_premium,
             'fair_term_premium': fair_term_premium,
+            'avg_gap_weight': TrackedValue(avg_gap_weight, InputSource.DEFAULT),
             'avg_term_premium': TrackedValue(avg_term_premium, InputSource.COMPUTED),
             'avg_yield': TrackedValue(avg_yield, InputSource.COMPUTED),
         }
+
+    def _term_premium_path(self, forecast_horizon: int = 10):
+        """
+        Mean-reversion path of the term premium, shared by carry, roll and valuation.
+
+        The gap between the current and the fair term premium closes by a
+        fixed share every month.
+
+        Returns
+        -------
+        tuple
+            (share of the gap closed by the end of the horizon,
+             average share of the gap still open over the horizon)
+        """
+        monthly = self.overrides.get_mean_reversion_params().get(
+            'bond_term_premium_monthly_reversion', 0.03
+        )
+        months = forecast_horizon * 12
+        if monthly <= 0 or months <= 0:
+            return 0.0, 1.0
+
+        reversion_fraction = min(1 - (1 - monthly) ** months, 1.0)
+        # Mean of (1 - monthly)^m over m = 0 .. months-1
+        avg_gap_weight = reversion_fraction / (months * monthly)
+        return reversion_fraction, avg_gap_weight
 
     def _implied_term_premium(
         self,
@@ -149,7 +164,7 @@ class BondModel(ABC):
         tbill_forecast: float,
         inputs: Dict[str, TrackedValue]
     ) -> float:
-        """Term premium implied by an overridden current yield."""
+        """Term premium implied by the observed current yield."""
         return current_yield - tbill_forecast
 
     def forecast_roll_return(
@@ -157,7 +172,8 @@ class BondModel(ABC):
         duration: float,
         term_premium: float,
         maturity_years: float = 10.0,
-        duration_source: InputSource = InputSource.DEFAULT
+        duration_source: InputSource = InputSource.DEFAULT,
+        maturity_source: InputSource = InputSource.DEFAULT
     ) -> Dict[str, TrackedValue]:
         """
         Forecast roll return from yield curve roll-down.
@@ -170,20 +186,22 @@ class BondModel(ABC):
         duration : float
             Modified duration.
         term_premium : float
-            Current term premium.
+            Average term premium over the horizon, at the index's maturity.
         maturity_years : float
-            Average maturity of the index.
+            Average maturity of the index. The term premium is assumed to
+            build up in a straight line from zero to this maturity.
         duration_source : InputSource
             Source of the duration value (DEFAULT or OVERRIDE).
+        maturity_source : InputSource
+            Source of the maturity value (DEFAULT or OVERRIDE).
 
         Returns
         -------
         dict
             Roll return components.
         """
-        # Simplified roll return calculation
-        # Assumes constant yield curve slope
-        # Roll return ≈ (slope) × (duration / maturity)
+        # Straight-line term premium curve: slope = term premium / maturity
+        maturity_years = max(maturity_years, 0.25)
         slope = term_premium / maturity_years
         roll_return = slope * duration
 
@@ -191,6 +209,7 @@ class BondModel(ABC):
             'roll_return': TrackedValue(roll_return, InputSource.COMPUTED),
             'yield_curve_slope': TrackedValue(slope, InputSource.COMPUTED),
             'duration': TrackedValue(duration, duration_source),
+            'maturity': TrackedValue(maturity_years, maturity_source),
         }
 
     def forecast_valuation_return(
@@ -225,12 +244,9 @@ class BondModel(ABC):
         dict
             Valuation return components.
         """
-        mean_reversion = self.overrides.get_mean_reversion_params()
-
-        # Change in term premium over horizon
-        # Using partial mean reversion
-        reversion_fraction = 1 - (1 - 0.03) ** (forecast_horizon * 12)  # Monthly reversion
-        reversion_fraction = min(reversion_fraction, 1.0)
+        # Change in term premium over the horizon, on the same reversion path
+        # that sets the average term premium earned as carry
+        reversion_fraction, _ = self._term_premium_path(forecast_horizon)
 
         expected_tp_change = (fair_term_premium - current_term_premium) * reversion_fraction
 
@@ -244,41 +260,6 @@ class BondModel(ABC):
             'reversion_fraction': TrackedValue(reversion_fraction, InputSource.COMPUTED),
             'duration': TrackedValue(duration, duration_source),
         }
-
-    def _average_mean_reverting_value(
-        self,
-        current: float,
-        fair: float,
-        reversion_speed: float,
-        years: int
-    ) -> float:
-        """
-        Calculate average value over time with mean reversion.
-
-        Parameters
-        ----------
-        current : float
-            Current value.
-        fair : float
-            Fair/target value.
-        reversion_speed : float
-            Annual reversion speed (0 to 1).
-        years : int
-            Time horizon.
-
-        Returns
-        -------
-        float
-            Average value over the period.
-        """
-        total = 0.0
-        value = current
-
-        for _ in range(years):
-            total += value
-            value = value + reversion_speed * (fair - value)
-
-        return total / years
 
     def compute_return(
         self,
@@ -320,9 +301,14 @@ class BondModel(ABC):
         avg_yield = yield_result['avg_yield'].value
         current_tp = yield_result['current_term_premium'].value
         fair_tp = yield_result['fair_term_premium'].value
+        avg_tp = yield_result['avg_term_premium'].value
 
-        # Roll return
-        roll_result = self.forecast_roll_return(duration, current_tp, duration_source=duration_source)
+        # Roll return: slope of the term premium curve at the index's own maturity
+        maturity_tv = inputs.get('maturity', TrackedValue(10.0, InputSource.DEFAULT))
+        roll_result = self.forecast_roll_return(
+            duration, avg_tp, maturity_tv.value,
+            duration_source=duration_source, maturity_source=maturity_tv.source
+        )
         roll_return = roll_result['roll_return'].value
 
         # Valuation return
@@ -421,6 +407,8 @@ class HighYieldBondModel(BondModel):
     The credit spread is assumed to close SPREAD_REVERSION_FRACTION of the gap
     to its fair value over the horizon. The same path drives both the spread
     earned as carry (its average level) and the spread valuation (its change).
+    The term premium is what is left of the observed yield after the T-Bill
+    and the credit spread.
     """
 
     # Share of the gap between current and fair credit spread closed over the horizon
@@ -647,6 +635,8 @@ class InflationLinkedBondModel(BondModel):
 
     Decomposition:
     Real Return = Real Yield Carry + Real Roll + Real Valuation + Liquidity/Technical
+    Real Yield Carry = E[Real T-Bill] + average real term premium, where the
+    current real term premium is implied by the observed real yield.
     Nominal Return = Real Return + (Inflation * Inflation Beta) - Index Lag Drag
     """
 
@@ -665,7 +655,8 @@ class InflationLinkedBondModel(BondModel):
         self,
         inflation_forecast: float,
         regime_inputs: Dict[str, TrackedValue],
-        forecast_horizon: int = 10
+        forecast_horizon: int = 10,
+        tbill_forecast: float = 0.0
     ) -> BondForecast:
         """
         Compute inflation-linked bond returns for selected currency regime.
@@ -678,27 +669,40 @@ class InflationLinkedBondModel(BondModel):
             Selected regime inputs (USD or EUR), each as TrackedValue.
         forecast_horizon : int
             Forecast horizon in years.
+        tbill_forecast : float
+            Expected T-Bill rate for the selected macro region. Less expected
+            inflation it gives the expected real short rate.
         """
         current_real_yield_tv = regime_inputs.get('current_real_yield', TrackedValue(0.01, InputSource.DEFAULT))
         duration_tv = regime_inputs.get('duration', TrackedValue(7.0, InputSource.DEFAULT))
-        current_rtp_tv = regime_inputs.get('current_real_term_premium', TrackedValue(0.002, InputSource.DEFAULT))
+        maturity_tv = regime_inputs.get('maturity', TrackedValue(10.0, InputSource.DEFAULT))
         fair_rtp_tv = regime_inputs.get('fair_real_term_premium', TrackedValue(0.002, InputSource.DEFAULT))
         inflation_beta_tv = regime_inputs.get('inflation_beta', TrackedValue(1.0, InputSource.DEFAULT))
         index_lag_drag_tv = regime_inputs.get('index_lag_drag', TrackedValue(0.001, InputSource.DEFAULT))
         liquidity_technical_tv = regime_inputs.get('liquidity_technical', TrackedValue(0.0, InputSource.DEFAULT))
 
         duration = duration_tv.value
-        current_rtp = current_rtp_tv.value
         fair_rtp = fair_rtp_tv.value
 
+        # Expected real short rate, and the real term premium the observed
+        # real yield implies on top of it
+        real_tbill = tbill_forecast - inflation_forecast
+        current_rtp = current_real_yield_tv.value - real_tbill
+
+        # Average real term premium over the horizon (same path as the valuation)
+        _, avg_gap_weight = self._term_premium_path(forecast_horizon)
+        avg_rtp = fair_rtp + avg_gap_weight * (current_rtp - fair_rtp)
+
         # Real yield carry
-        real_carry = current_real_yield_tv.value
+        real_carry = real_tbill + avg_rtp
 
         # Real roll and valuation effects on the real yield curve
         roll_result = self.forecast_roll_return(
             duration=duration,
-            term_premium=current_rtp,
-            duration_source=duration_tv.source
+            term_premium=avg_rtp,
+            maturity_years=maturity_tv.value,
+            duration_source=duration_tv.source,
+            maturity_source=maturity_tv.source
         )
         real_roll_return = roll_result['roll_return'].value
 
@@ -725,8 +729,11 @@ class InflationLinkedBondModel(BondModel):
                 'real_valuation_return': real_valuation_return,
                 'liquidity_technical': liquidity_technical_tv.value,
                 'duration': duration,
+                'real_tbill_forecast': real_tbill,
                 'current_real_term_premium': current_rtp,
                 'fair_real_term_premium': fair_rtp,
+                'avg_gap_weight': avg_gap_weight,
+                'avg_real_term_premium': avg_rtp,
             },
             'inflation': {
                 'inflation_forecast': inflation_forecast,
@@ -746,8 +753,11 @@ class InflationLinkedBondModel(BondModel):
             'real.real_valuation_return': 'computed',
             'real.liquidity_technical': liquidity_technical_tv.source.value,
             'real.duration': duration_tv.source.value,
-            'real.current_real_term_premium': current_rtp_tv.source.value,
+            'real.real_tbill_forecast': 'computed',
+            'real.current_real_term_premium': 'computed',
             'real.fair_real_term_premium': fair_rtp_tv.source.value,
+            'real.avg_gap_weight': 'default',
+            'real.avg_real_term_premium': 'computed',
             'inflation.inflation_forecast': 'computed',
             'inflation.inflation_beta': inflation_beta_tv.source.value,
             'inflation.inflation_indexation': 'computed',

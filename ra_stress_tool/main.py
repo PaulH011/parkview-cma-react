@@ -673,14 +673,16 @@ class CMEEngine:
         forecast = self.inflation_linked_model.compute_return(
             inflation_forecast=region_macro['inflation'],
             regime_inputs=regime_inputs,
+            tbill_forecast=region_macro['tbill_rate'],
         )
 
+        # The T-Bill forecast sets the expected real short rate, so it is a dependency too
         macro_deps = self._build_macro_dependencies(
             asset_type='bond',
             macro_region=macro_region,
             macro=macro,
             macro_sources=macro_sources,
-            include_tbill=False,
+            include_tbill=True,
             include_inflation=True,
             include_gdp_cap=False,
         )
