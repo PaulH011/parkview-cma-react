@@ -47,6 +47,8 @@ export interface BondInputs {
   fair_credit_spread?: number;
   default_rate?: number;
   recovery_rate?: number;
+  /** Index average coupon: drives the Income Return column only */
+  coupon_rate?: number;
 }
 
 // Regime-based Bonds Global (USD = UST/Global Agg, EUR = Bund/EUR sovereign agg)
@@ -55,6 +57,8 @@ export interface BondGlobalRegimeInputs {
   duration: number;
   current_term_premium: number;
   fair_term_premium: number;
+  /** Index average coupon: drives the Income Return column only */
+  coupon_rate?: number;
 }
 
 export interface BondGlobalInputs {
@@ -71,6 +75,8 @@ export interface InflationLinkedRegimeInputs {
   inflation_beta: number;
   index_lag_drag: number;
   liquidity_technical: number;
+  /** Index average (real) coupon: drives the Income Return column only */
+  coupon_rate?: number;
 }
 
 export interface InflationLinkedInputs {
@@ -148,6 +154,8 @@ export interface MacroDependency {
 export interface AssetResult {
   expected_return_nominal: number;
   expected_return_real: number;
+  /** Part of the nominal return paid out as cash income. Absent from older API responses. */
+  income_return?: number;
   components: Record<string, number>;
   inputs_used: Record<string, { value: unknown; source: string }>;
   macro_dependencies: Record<string, MacroDependency>;

@@ -240,6 +240,10 @@ DEFAULT_MARKET_DATA = {
 # Default Asset Class Data (Placeholder values - user should override)
 # =============================================================================
 
+# 'coupon_rate' on the bond asset classes is the weighted average coupon of
+# the reference index (read from index-tracking fund pages, 16-17 Dec 2026).
+# It drives the Income Return only and has no effect on the expected return.
+
 DEFAULT_ASSET_DATA = {
     AssetClass.LIQUIDITY: {
         'region': Region.US,
@@ -256,6 +260,7 @@ DEFAULT_ASSET_DATA = {
             # TP normalizes upward (0.81 -> 1.00) over horizon
             'current_term_premium': 0.0081,        # 0.81%
             'fair_term_premium': 0.010,            # 1.00%
+            'coupon_rate': 0.0332,                 # 3.32% (ICE US Treasury Core, via iShares GOVT)
         },
         'eur': {
             'current_yield': 0.030,                # 3.0% (10y Bund)
@@ -263,6 +268,7 @@ DEFAULT_ASSET_DATA = {
             # TP normalizes upward 0.40 -> 0.50 over horizon
             'current_term_premium': 0.004,         # 0.40%
             'fair_term_premium': 0.005,            # 0.50%
+            'coupon_rate': 0.0239,                 # 2.39% (Bloomberg Euro Treasury, via iShares Core EUR Govt)
         },
         'chf': {
             'current_yield': 0.004,                # 0.4% (10y Swiss Confederation, Jul 2026)
@@ -271,6 +277,7 @@ DEFAULT_ASSET_DATA = {
             # normalizing to a small positive fair TP over the horizon
             'current_term_premium': -0.002,        # -0.20% (back-solved: yield − E[T-Bill])
             'fair_term_premium': 0.002,            # 0.20%
+            'coupon_rate': 0.0099,                 # 0.99% (SBI Domestic Government 7-15, via iShares)
         },
     },
 
@@ -286,6 +293,7 @@ DEFAULT_ASSET_DATA = {
         'fair_credit_spread': 0.04,            # 4.0%
         'default_rate': 0.034,                 # 3.4%
         'recovery_rate': 0.40,                 # 40%
+        'coupon_rate': 0.0685,                 # 6.85% (ICE BofA US High Yield index, via SPDR SPHY)
     },
 
     AssetClass.BONDS_EM: {
@@ -297,6 +305,7 @@ DEFAULT_ASSET_DATA = {
         'fair_term_premium': 0.010,            # 1.00%
         'default_rate': 0.034,                 # 3.4%
         'recovery_rate': 0.55,                 # 55%
+        'coupon_rate': 0.0563,                 # 5.63% (J.P. Morgan EMBI Global Diversified Core, via iShares EMB)
     },
 
     AssetClass.INFLATION_LINKED: {
@@ -310,6 +319,7 @@ DEFAULT_ASSET_DATA = {
             'inflation_beta': 1.0,                 # Unitless
             'index_lag_drag': 0.0010,              # 0.10%
             'liquidity_technical': 0.0005,         # 0.05%
+            'coupon_rate': 0.0140,                 # 1.40% real (Bloomberg 1-10 Year US TIPS index, via SPDR TIPX)
         },
         'eur': {
             'current_real_yield': 0.0075,          # 0.75%
@@ -319,6 +329,7 @@ DEFAULT_ASSET_DATA = {
             'inflation_beta': 1.0,                 # Unitless
             'index_lag_drag': 0.0015,              # 0.15%
             'liquidity_technical': 0.0010,         # 0.10%
+            'coupon_rate': 0.0102,                 # 1.02% real (Bloomberg Euro Govt Inflation-Linked, via iShares IBCI)
         },
     },
 

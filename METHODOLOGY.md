@@ -60,6 +60,7 @@ For each asset class the engine produces:
 - `components` — the additive decomposition (yield, roll, valuation, etc.)
 - `inputs_used` — every input value with provenance tag. The Python `InputSource` enum has 3 values: `default`, `override`, `computed`. A fourth string tag `affected_by_override` is attached only to macro-dependency tracking (not part of the enum) — it marks values that weren't directly overridden but were derived from something that was.
 - `macro_dependencies` — which macro inputs this asset depends on
+- `income_return` — the part of the nominal return paid out as cash, decimal (see §1.5)
 
 ### 1.4 Base currency switch
 
@@ -71,6 +72,45 @@ For each asset class the engine produces:
 - All other assets (Bonds HY, EM HC, all 4 equities) get an additive **FX adjustment** to translate their native-currency return into the base currency. In CHF base this includes **Equity Europe** (EUR is foreign to a CHF investor), so all four FX pairs are active: CHF→USD, CHF→EUR, CHF→JPY, CHF→EM.
 
 The Switzerland macro region exists only to serve CHF base: it is **not** part of the Global RGDP weights (26/15/5/40 unchanged — Switzerland is ~0.9% of world GDP, part of the omitted rest-of-world), and it has no effect on USD- or EUR-base results.
+
+### 1.5 Income return
+
+`income_return` is the part of the nominal return expected to be paid out as cash (coupons, dividends, interest). It is a **split** of the nominal return, not an extra building block:
+
+```
+Nominal Return = Income Return + Capital Return
+```
+
+Nothing in the expected-return calculation reads it. Changing an income input (a bond's `coupon_rate`) changes the split, not the total.
+
+| Asset class | Income return | Engine source (`main.py`) |
+|---|---|---|
+| Liquidity | E[T-Bill] of the base currency (= nominal return) | `income_return=nominal_return` |
+| Bonds Global, HY, EM | Weighted average coupon of the reference index | `coupon_rate` input, via `_coupon_income` |
+| Bonds Inflation Linked | Weighted average **real** coupon of the reference index | `coupon_rate` regime input, via `_coupon_income` |
+| Equity (RA and GK) | Dividend yield | `forecast.dividend_yield` |
+| Absolute Return | 0 (funds assumed to accumulate) | constant |
+
+Rules:
+- **Not FX-adjusted.** `_apply_fx_to_result` passes `income_return` through unchanged, so an asset's income is the same in every base currency. The FX adjustment is capital return.
+- **Can exceed the nominal return.** The capital return is then negative: expected credit losses (HY 6.85% coupon vs 6.02% total), or pull-to-par on bonds priced above par (CHF government: 0.99% coupon vs 0.40% yield).
+- **Inflation-linked**: the inflation uplift accrues to principal and is capital return; only the real coupon is income.
+- **Equities**: cash dividends only. GK net buyback yield is capital return.
+- For bonds the coupon is reported in `inputs_used['income_coupon_rate']` with its provenance tag.
+
+Coupon defaults were read from the pages of index-tracking funds on 16-17 Dec 2026 (see §14.2-14.5):
+
+| Bucket | Default | Reference index | Read from |
+|---|---|---|---|
+| Bonds Global USD | 3.32 | ICE US Treasury Core Bond Index | iShares U.S. Treasury Bond ETF (GOVT), "Weighted Avg Coupon", 16 Dec 2026 |
+| Bonds Global EUR | 2.39 | Bloomberg Euro Treasury Bond Index | iShares Core € Govt Bond UCITS ETF, "Weighted Avg Coupon", 16 Dec 2026 |
+| Bonds Global CHF | 0.99 | SBI Domestic Government 7-15 | iShares Swiss Domestic Government Bond 7-15 ETF (CH), "Weighted Avg Coupon", 17 Dec 2026 |
+| Bonds HY | 6.85 | ICE BofA US High Yield Index | SPDR Portfolio High Yield Bond ETF (SPHY), index "Average Coupon", 17 Dec 2026 |
+| Bonds EM | 5.63 | J.P. Morgan EMBI Global Diversified Core | iShares J.P. Morgan USD Emerging Markets Bond ETF (EMB), "Weighted Avg Coupon", 16 Dec 2026 |
+| Inflation Linked USD | 1.40 | Bloomberg 1-10 Year U.S. Government Inflation-Linked Bond Index | SPDR Bloomberg 1-10 Year TIPS ETF (TIPX), index "Average Coupon", 17 Dec 2026 |
+| Inflation Linked EUR | 1.02 | Bloomberg Euro Government Inflation-Linked Bond Index | iShares € Inflation Linked Govt Bond UCITS ETF (IBCI), "Weighted Avg Coupon", 16 Dec 2026 |
+
+Proxy choices: no all-maturity Swiss government fund was found, so the CHF default uses the 7-15 year bucket (effective duration 9.75, against the 9.0 duration assumption). The USD linker default uses the 1-10 year TIPS index (duration 4.24) to match the 4.3 duration assumption; the all-maturity TIPS index coupon is 1.38.
 
 ---
 
@@ -863,6 +903,7 @@ Direct-forecast display defaults (what the UI shows in the "Direct Forecast Over
 | `duration` | 8.0 | 7.5 | 9.0 |
 | `current_term_premium` | 0.81 | 0.40 | −0.20 |
 | `fair_term_premium` | 1.00 | 0.50 | 0.20 |
+| `coupon_rate` (income return only) | 3.32 | 2.39 | 0.99 |
 
 ### 14.3 Bonds High Yield
 
@@ -876,6 +917,7 @@ Direct-forecast display defaults (what the UI shows in the "Direct Forecast Over
 | `fair_credit_spread` | 4.00 |
 | `default_rate` | 3.40 |
 | `recovery_rate` | 40.0 |
+| `coupon_rate` (income return only) | 6.85 |
 
 ### 14.4 Bonds EM Hard Currency
 
@@ -887,6 +929,7 @@ Direct-forecast display defaults (what the UI shows in the "Direct Forecast Over
 | `fair_term_premium` | 1.00 |
 | `default_rate` | 3.40 |
 | `recovery_rate` | 55.0 |
+| `coupon_rate` (income return only) | 5.63 |
 
 ### 14.5 Bonds Inflation Linked (regime-based)
 
@@ -899,6 +942,7 @@ Direct-forecast display defaults (what the UI shows in the "Direct Forecast Over
 | `inflation_beta` | 1.00 | 1.00 |
 | `index_lag_drag` | 0.10 | 0.15 |
 | `liquidity_technical` | 0.05 | 0.10 |
+| `coupon_rate` (real; income return only) | 1.40 | 1.02 |
 
 ### 14.6 Equity RA model
 

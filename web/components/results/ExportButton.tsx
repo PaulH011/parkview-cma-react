@@ -24,7 +24,7 @@ export function ExportButton({ results, baseResults }: ExportButtonProps) {
       return;
     }
 
-    const headers = ['Asset Class', 'Nominal Return (%)', 'Real Return (%)', 'Volatility (%)', 'vs Default (%)'];
+    const headers = ['Asset Class', 'Nominal Return (%)', 'Real Return (%)', 'Income Return (%)', 'Volatility (%)', 'vs Default (%)'];
     const rows = ASSET_DISPLAY_INFO.map((asset) => {
       const result = results.results[asset.key];
       const baseResult = baseResults?.results[asset.key];
@@ -38,6 +38,7 @@ export function ExportButton({ results, baseResults }: ExportButtonProps) {
         asset.name,
         (result.expected_return_nominal * 100).toFixed(2),
         (result.expected_return_real * 100).toFixed(2),
+        result.income_return === undefined ? '' : (result.income_return * 100).toFixed(2),
         (asset.volatility * 100).toFixed(1),
         diff.toFixed(2),
       ].join(',');
@@ -72,6 +73,7 @@ export function ExportButton({ results, baseResults }: ExportButtonProps) {
             name: asset.name,
             expectedReturnNominal: result.expected_return_nominal,
             expectedReturnReal: result.expected_return_real,
+            incomeReturn: result.income_return,
             expectedVolatility: asset.volatility,
             components: result.components,
           };

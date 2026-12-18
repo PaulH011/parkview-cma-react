@@ -98,6 +98,7 @@ INPUT_DEFAULTS = {
                 # TP normalizes upward (0.81 -> 1.00) over horizon
                 "current_term_premium": 0.81,
                 "fair_term_premium": 1.00,
+                "coupon_rate": 3.32,          # ICE US Treasury Core (iShares GOVT), Dec 2026
             },
             "eur": {
                 "current_yield": 3.00,        # 10y Bund
@@ -105,6 +106,7 @@ INPUT_DEFAULTS = {
                 # TP normalizes upward 0.40 -> 0.50 over horizon
                 "current_term_premium": 0.40,
                 "fair_term_premium": 0.50,
+                "coupon_rate": 2.39,          # Bloomberg Euro Treasury (iShares Core EUR Govt), Dec 2026
             },
             "chf": {
                 "current_yield": 0.40,        # 10y Swiss Confederation (Eidgenosse, Jul 2026)
@@ -112,6 +114,7 @@ INPUT_DEFAULTS = {
                 # Flat Swiss curve: TP normalizes -0.20 -> 0.20 over horizon
                 "current_term_premium": -0.20,
                 "fair_term_premium": 0.20,
+                "coupon_rate": 0.99,          # SBI Domestic Government 7-15 (iShares), Dec 2026
             },
         },
         "hy": {
@@ -126,6 +129,7 @@ INPUT_DEFAULTS = {
             "fair_credit_spread": 4.00,
             "default_rate": 3.40,
             "recovery_rate": 40.0,
+            "coupon_rate": 6.85,              # ICE BofA US High Yield index (SPDR SPHY), Dec 2026
         },
         "em": {
             "current_yield": 6.00,            # EM USD sovereign aggregate
@@ -136,6 +140,7 @@ INPUT_DEFAULTS = {
             "fair_term_premium": 1.00,
             "default_rate": 3.40,
             "recovery_rate": 55.0,
+            "coupon_rate": 5.63,              # J.P. Morgan EMBI Global Diversified Core (iShares EMB), Dec 2026
         },
         "inflation_linked": {
             "usd": {
@@ -146,6 +151,7 @@ INPUT_DEFAULTS = {
                 "inflation_beta": 1.00,
                 "index_lag_drag": 0.10,
                 "liquidity_technical": 0.05,
+                "coupon_rate": 1.40,          # real; Bloomberg 1-10 Year US TIPS index (SPDR TIPX), Dec 2026
             },
             "eur": {
                 "current_real_yield": 0.75,
@@ -155,6 +161,7 @@ INPUT_DEFAULTS = {
                 "inflation_beta": 1.00,
                 "index_lag_drag": 0.15,
                 "liquidity_technical": 0.10,
+                "coupon_rate": 1.02,          # real; Bloomberg Euro Govt Inflation-Linked (iShares IBCI), Dec 2026
             },
         },
     },

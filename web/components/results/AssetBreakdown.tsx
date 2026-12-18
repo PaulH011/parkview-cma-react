@@ -17,7 +17,7 @@ import { ArrowUpRight, Calculator, ExternalLink, Lock, Pencil } from 'lucide-rea
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { FX_COMPONENT, getAssetFormulas, resolveComponent } from '@/lib/formulas';
+import { FX_COMPONENT, getAssetFormulas, getIncomeComponent, resolveComponent } from '@/lib/formulas';
 import type { BreakdownContext, FormulaTerm } from '@/lib/formulas';
 import { cn } from '@/lib/utils';
 import { useInputStore } from '@/stores/inputStore';
@@ -244,19 +244,22 @@ function ComponentDetail({
   description,
   value,
   terms,
+  signed = true,
 }: {
   name: string;
   formula: string[];
   description: string;
   value: number;
   terms: FormulaTerm[];
+  /** Show a leading + on positive values (a contribution to the total) */
+  signed?: boolean;
 }) {
   return (
     <div className="bg-slate-50 rounded-lg p-3 space-y-2">
       <div className="flex items-center justify-between">
         <h5 className="font-medium text-slate-800">{name}</h5>
         <span className="font-semibold text-lg">
-          {value >= 0 ? '+' : ''}{(value * 100).toFixed(2)}%
+          {signed && value >= 0 ? '+' : ''}{(value * 100).toFixed(2)}%
         </span>
       </div>
 
@@ -420,6 +423,21 @@ export function AssetBreakdown({ assetKey, result, isOpen }: AssetBreakdownProps
     });
   }, [assetKey, baseCurrency, formula, hasFx, result]);
 
+  // Income return: absent when the API predates the field
+  const income = useMemo(() => {
+    if (result.income_return === undefined) return null;
+    const context: BreakdownContext = {
+      assetKey,
+      baseCurrency,
+      inputs: result.inputs_used || {},
+      macroDeps: result.macro_dependencies || {},
+    };
+    return {
+      value: result.income_return,
+      ...resolveComponent(getIncomeComponent(assetKey), context),
+    };
+  }, [assetKey, baseCurrency, result]);
+
   if (!isOpen || !formula) return null;
 
   return (
@@ -461,6 +479,28 @@ export function AssetBreakdown({ assetKey, result, isOpen }: AssetBreakdownProps
           ))}
         </div>
       </div>
+
+      {/* Income Return */}
+      {income && (
+        <div className="mt-4 pt-4 border-t border-slate-200 space-y-3">
+          <div>
+            <h4 className="text-sm font-semibold text-slate-700">Income Return</h4>
+            <p className="text-xs text-slate-500 mt-0.5">
+              The part of the nominal return expected to be paid out as cash. It is already included in the total above, not added to it.
+            </p>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            <ComponentDetail
+              name="Income Return"
+              formula={income.formula}
+              description={income.description}
+              value={income.value}
+              terms={income.terms}
+              signed={false}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Macro Dependencies */}
       <MacroDependencies dependencies={result.macro_dependencies || {}} />
