@@ -113,8 +113,9 @@ export const DEFAULT_INPUTS: AllInputs = {
     hy: {
       current_yield: 7.10,
       duration: 3.0,
-      // TP now represents duration risk only (credit risk captured by
-      // credit_spread + credit_loss). Yield component will be ~5% (T-Bill + TP).
+      // TP represents duration risk only. Credit risk is captured by the
+      // credit spread (earned as carry and repriced) and credit_loss.
+      // Yield component ~8% = T-Bill + TP + average credit spread.
       current_term_premium: 1.00,
       fair_term_premium: 1.00,
       credit_spread: 2.60,

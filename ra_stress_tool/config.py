@@ -277,8 +277,9 @@ DEFAULT_ASSET_DATA = {
     AssetClass.BONDS_HY: {
         'current_yield': 0.071,                # 7.1%
         'duration': 3.0,                       # 3 years
-        # TP now represents duration risk only (credit risk captured by
-        # credit_spread + credit_loss). Yield component will be ~5%.
+        # TP represents duration risk only. Credit risk is captured by the
+        # credit spread (earned as carry and repriced) and credit_loss.
+        # Yield component ~8% = T-Bill + TP + average credit spread.
         'current_term_premium': 0.010,         # 1.0%
         'fair_term_premium': 0.010,            # 1.0%
         'credit_spread': 0.026,                # 2.6%

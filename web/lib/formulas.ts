@@ -267,6 +267,13 @@ const bondTbillLabel = (ctx: BreakdownContext): string =>
 const bondRateBase = (ctx: BreakdownContext): string =>
   ctx.assetKey === 'bonds_em' ? `${bondTbillLabel(ctx)} + EM Spread` : bondTbillLabel(ctx);
 
+/** How the engine backs the term premium out of an entered Current Yield */
+const impliedTPFormula = (ctx: BreakdownContext): string => {
+  if (ctx.assetKey === 'bonds_em') return `Current Yield − (${bondRateBase(ctx)})`;
+  if (ctx.assetKey === 'bonds_hy') return `Current Yield − ${bondRateBase(ctx)} − Credit Spread`;
+  return `Current Yield − ${bondRateBase(ctx)}`;
+};
+
 const BOND_TBILL: FormulaTermDef = {
   label: bondTbillLabel,
   kind: 'input',
@@ -305,9 +312,7 @@ const BOND_CURRENT_TP: FormulaTermDef = {
   from: 'yield_current_term_premium',
   target: bondField('current_term_premium', true),
   note: (ctx) =>
-    `Implied from the Current Yield you entered: Current Yield − ${
-      ctx.assetKey === 'bonds_em' ? `(${bondRateBase(ctx)})` : bondRateBase(ctx)
-    }. Enter a Current Term Premium (Advanced Mode) to use your own value instead.`,
+    `Implied from the Current Yield you entered: ${impliedTPFormula(ctx)}. Enter a Current Term Premium (Advanced Mode) to use your own value instead.`,
 };
 
 const BOND_FAIR_TP: FormulaTermDef = {
@@ -334,14 +339,51 @@ const bondDuration = (from: string): FormulaTermDef => ({
   target: bondField('duration'),
 });
 
+// High yield credit spread: earned as carry (Yield) and repriced (Valuation)
+const HY_CREDIT_SPREAD: FormulaTermDef = {
+  label: 'Credit Spread',
+  kind: 'input',
+  format: 'pct',
+  from: 'credit_spread_current_spread',
+  target: bondField('credit_spread', true),
+};
+
+const HY_FAIR_CREDIT_SPREAD: FormulaTermDef = {
+  label: 'Fair Credit Spread',
+  kind: 'input',
+  format: 'pct',
+  from: 'credit_spread_fair_spread',
+  target: bondField('fair_credit_spread', true),
+};
+
+const HY_SPREAD_REVERSION: FormulaTermDef = {
+  label: 'Spread Reversion',
+  kind: 'default',
+  format: 'weight',
+  value: () => 0.5,
+  note: 'Half of the gap between the current and the fair credit spread is assumed to close over the horizon.',
+  methodology: 'constants',
+};
+
+const HY_AVG_CREDIT_SPREAD: FormulaTermDef = {
+  label: 'Avg Credit Spread',
+  kind: 'calculated',
+  format: 'pct',
+  from: 'yield_avg_credit_spread',
+  note: 'Average credit spread earned over the 10-year horizon. The spread moves in a straight line from its current level half of the way to fair value, so the average is Credit Spread + ½ × Spread Reversion × (Fair Credit Spread − Credit Spread).',
+};
+
 const bondYieldFormula = (ctx: BreakdownContext): string[] => {
-  const base = bondRateBase(ctx);
-  const implied = `Current Term Premium = Current Yield − ${
-    ctx.assetKey === 'bonds_em' ? `(${base})` : base
-  }`;
+  const hy = ctx.assetKey === 'bonds_hy';
+  const implied = `Current Term Premium = ${impliedTPFormula(ctx)}`;
   return [
-    `Avg Yield = ${base} + Avg Term Premium`,
+    `Avg Yield = ${bondRateBase(ctx)} + Avg Term Premium${hy ? ' + Avg Credit Spread' : ''}`,
     'Avg Term Premium = (Current Term Premium + 9 × Fair Term Premium) ÷ 10',
+    ...(hy
+      ? [
+          'Avg Credit Spread = Credit Spread + ½ × Spread Reversion × (Fair Credit Spread − Credit Spread)',
+        ]
+      : []),
     impliedTP(ctx) ? implied : `If Current Yield is changed: ${implied}`,
   ];
 };
@@ -369,7 +411,7 @@ function bondComponents(type: 'global' | 'hy' | 'em'): FormulaComponent[] {
     formula: bondYieldFormula,
     description:
       type === 'hy'
-        ? 'Carry over the horizon as the term premium moves to fair value. The credit spread is not part of this component: in the model it enters through Valuation (spread reversion), and defaults through Credit Loss.'
+        ? 'Carry over the horizon: the US T-Bill path, the term premium moving to fair value, and the credit spread earned while it moves part of the way to its fair level. Expected defaults are deducted separately under Credit Loss.'
         : type === 'em'
           ? 'USD-denominated, so carry is built on the US T-Bill path plus a fixed EM spread, with the term premium moving to fair value.'
           : 'Carry over the horizon as the term premium moves from its current level to fair value.',
@@ -377,8 +419,10 @@ function bondComponents(type: 'global' | 'hy' | 'em'): FormulaComponent[] {
       BOND_TBILL,
       ...(type === 'em' ? [BOND_EM_SPREAD] : []),
       BOND_AVG_TP,
+      ...(type === 'hy' ? [HY_AVG_CREDIT_SPREAD] : []),
       BOND_CURRENT_TP,
       BOND_FAIR_TP,
+      ...(type === 'hy' ? [HY_CREDIT_SPREAD, HY_FAIR_CREDIT_SPREAD, HY_SPREAD_REVERSION] : []),
       BOND_CURRENT_YIELD,
     ],
     color: '#22c55e',
@@ -412,28 +456,9 @@ function bondComponents(type: 'global' | 'hy' | 'em'): FormulaComponent[] {
               note: '−Duration × (Fair Credit Spread − Credit Spread) × Spread Reversion ÷ Horizon.',
             },
             ...BOND_TP_VALUATION_TERMS,
-            {
-              label: 'Fair Credit Spread',
-              kind: 'input',
-              format: 'pct',
-              from: 'credit_spread_fair_spread',
-              target: bondField('fair_credit_spread', true),
-            },
-            {
-              label: 'Credit Spread',
-              kind: 'input',
-              format: 'pct',
-              from: 'credit_spread_current_spread',
-              target: bondField('credit_spread', true),
-            },
-            {
-              label: 'Spread Reversion',
-              kind: 'default',
-              format: 'weight',
-              value: () => 0.5,
-              note: 'Half of the gap between the current and the fair credit spread is assumed to close over the horizon.',
-              methodology: 'constants',
-            },
+            HY_FAIR_CREDIT_SPREAD,
+            HY_CREDIT_SPREAD,
+            HY_SPREAD_REVERSION,
             HORIZON,
           ],
           color: '#f59e0b',
@@ -944,7 +969,7 @@ export const ASSET_FORMULAS: Record<AssetClass, AssetFormula> = {
   bonds_hy: {
     mainFormula: 'E[Return] = Yield + Roll Return + Valuation − Credit Loss',
     description:
-      'US high yield: carry on the US T-Bill path, roll-down, term premium and credit spread reversion, less expected default losses.',
+      'US high yield: carry from the US T-Bill path, the term premium and the credit spread, plus roll-down and valuation changes, less expected default losses.',
     components: bondComponents('hy'),
   },
 

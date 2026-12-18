@@ -423,28 +423,52 @@ export default function MethodologyPage() {
                 <CardTitle className="text-lg">High Yield Bonds</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="mb-4">High yield bonds follow the same framework but include <strong>credit spread</strong> and <strong>credit losses</strong>.</p>
+                <p className="mb-4">High yield bonds follow the same framework but add a <strong>credit spread</strong>, which is earned as carry and repriced as it moves towards fair value, and <strong>credit losses</strong> from defaults. They always use the US T-Bill path.</p>
                 <div className="grid md:grid-cols-2 gap-4">
                   <div className="bg-slate-50 p-4 rounded-lg">
-                    <h4 className="font-semibold mb-2">Credit Spread Component</h4>
-                    <p className="font-mono text-sm bg-white p-2 rounded mb-2">Avg Yield = E[T-Bill] + Term Premium + Credit Spread</p>
-                    <p className="text-sm text-slate-600">Credit spread also mean-reverts to fair value.</p>
+                    <h4 className="font-semibold mb-2">Credit Spread Carry</h4>
+                    <p className="font-mono text-sm bg-white p-2 rounded mb-2">Avg Yield = E[US T-Bill] + Avg Term Premium + Avg Credit Spread</p>
+                    <p className="font-mono text-sm bg-white p-2 rounded mb-2">Avg Credit Spread = Credit Spread + ½ × 50% × (Fair Credit Spread − Credit Spread)</p>
+                    <p className="text-sm text-slate-600">The credit spread is assumed to close half of the gap to its fair value over the 10 years, in a straight line. The spread earned as carry is the average along that path.</p>
+                  </div>
+                  <div className="bg-slate-50 p-4 rounded-lg">
+                    <h4 className="font-semibold mb-2">Credit Spread Valuation</h4>
+                    <p className="font-mono text-sm bg-white p-2 rounded mb-2">Spread Valuation = −Duration × (Fair Credit Spread − Credit Spread) × 50% ÷ 10</p>
+                    <p className="text-sm text-slate-600">The same path reprices the bonds: a spread that widens towards fair value lowers prices, and is added to the term premium valuation. With a short duration the extra carry outweighs the price loss over the horizon.</p>
                   </div>
                   <div className="bg-slate-50 p-4 rounded-lg">
                     <h4 className="font-semibold mb-2">Credit Loss Component</h4>
                     <p className="font-mono text-sm bg-white p-2 rounded mb-2">Credit Loss = Default Rate × (1 - Recovery Rate)</p>
                     <p className="text-sm text-slate-600">Annual expected loss from defaults.</p>
                   </div>
+                  <div className="bg-slate-50 p-4 rounded-lg">
+                    <h4 className="font-semibold mb-2">Changing the Current Yield</h4>
+                    <p className="font-mono text-sm bg-white p-2 rounded mb-2">Current Term Premium = Current Yield − E[US T-Bill] − Credit Spread</p>
+                    <p className="text-sm text-slate-600">Applies only when the Current Yield is changed and no Current Term Premium is entered.</p>
+                  </div>
                   <div className="bg-slate-50 p-4 rounded-lg col-span-2">
                     <h4 className="font-semibold mb-2">Default Inputs</h4>
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm">
-                      <div>Current Yield: 7.5%</div>
-                      <div>Duration: 4.0 years</div>
-                      <div>Credit Spread: 2.71%</div>
-                      <div>Fair Credit Spread: 4.0%</div>
-                      <div>Default Rate: 5.5%</div>
+                      <div>Current Yield: 7.10%</div>
+                      <div>Duration: 3.0 years</div>
+                      <div>Current Term Premium: 1.00%</div>
+                      <div>Fair Term Premium: 1.00%</div>
+                      <div>Credit Spread: 2.60%</div>
+                      <div>Fair Credit Spread: 4.00%</div>
+                      <div>Default Rate: 3.40%</div>
                       <div>Recovery Rate: 40%</div>
-                      <div className="font-semibold">Annual Credit Loss: 3.3%</div>
+                      <div className="font-semibold">Avg Credit Spread: 2.95%</div>
+                      <div className="font-semibold">Annual Credit Loss: 2.04%</div>
+                    </div>
+                  </div>
+                  <div className="bg-slate-50 p-4 rounded-lg col-span-2">
+                    <h4 className="font-semibold mb-2">Worked Example (defaults, USD)</h4>
+                    <div className="font-mono text-sm space-y-1">
+                      <div>Yield = 4.02% + 1.00% + 2.95% = 7.97%</div>
+                      <div>Roll Return = (1.00% ÷ 10) × 3.0 = 0.30%</div>
+                      <div>Valuation = 0.00% (term premium) − 3.0 × (4.00% − 2.60%) × 50% ÷ 10 = −0.21%</div>
+                      <div>Credit Loss = 3.40% × (1 − 40%) = 2.04%</div>
+                      <div className="font-semibold">E[Return] = 7.97% + 0.30% − 0.21% − 2.04% = 6.02%</div>
                     </div>
                   </div>
                 </div>
@@ -1097,7 +1121,7 @@ export default function MethodologyPage() {
                       <tr className="border-b"><td className="p-2 font-medium">Bond index maturity</td><td className="p-2 text-right">10 years</td><td className="p-2 text-slate-600">Bond roll return: Roll = (Term Premium ÷ Maturity) × Duration</td></tr>
                       <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Term premium path</td><td className="p-2 text-right">Current in year 1, fair from year 2</td><td className="p-2 text-slate-600">Bond yield: Avg Term Premium = (Current + 9 × Fair) ÷ 10</td></tr>
                       <tr className="border-b"><td className="p-2 font-medium">Term premium reversion</td><td className="p-2 text-right">97.4%</td><td className="p-2 text-slate-600">Bond valuation: share of the gap to fair value closed over the horizon (3% a month for 120 months)</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Credit spread reversion</td><td className="p-2 text-right">50%</td><td className="p-2 text-slate-600">Bonds HY valuation: share of the gap to the fair credit spread closed over the horizon</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Credit spread reversion</td><td className="p-2 text-right">50%</td><td className="p-2 text-slate-600">Bonds HY: share of the gap to the fair credit spread closed over the horizon. Sets both the average spread earned as carry and the spread valuation</td></tr>
                       <tr className="border-b"><td className="p-2 font-medium">EM spread over US T-Bill</td><td className="p-2 text-right">2.00%</td><td className="p-2 text-slate-600">Bonds EM yield: added to the US T-Bill path</td></tr>
                       <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Sovereign default / recovery rate</td><td className="p-2 text-right">0% / 100%</td><td className="p-2 text-slate-600">Bonds Global and Bonds Inflation Linked are treated as default-free</td></tr>
                       <tr className="border-b"><td className="p-2 font-medium">Country / regional EPS weights</td><td className="p-2 text-right">50% / 50%</td><td className="p-2 text-slate-600">Equity (RA): blended real EPS growth</td></tr>
