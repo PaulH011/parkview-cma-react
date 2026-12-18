@@ -1,6 +1,7 @@
 'use client';
 
 import { useInputStore } from '@/stores/inputStore';
+import { useNavStore } from '@/stores/navStore';
 import { DEFAULT_INPUTS } from '@/lib/constants';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Label } from '@/components/ui/label';
@@ -42,6 +43,7 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
               type="number"
               step="0.1"
               value={inputs.current_yield}
+              data-field={`bonds.${bondType}.current_yield`}
               onChange={(e) => handleChange('current_yield', e.target.value)}
               className="h-8 text-sm"
             />
@@ -54,6 +56,7 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
               type="number"
               step="0.5"
               value={inputs.duration}
+              data-field={`bonds.${bondType}.duration`}
               onChange={(e) => handleChange('duration', e.target.value)}
               className="h-8 text-sm"
             />
@@ -70,6 +73,7 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
                 type="number"
                 step="0.1"
                 value={inputs.default_rate ?? defaults.default_rate}
+                data-field={`bonds.${bondType}.default_rate`}
                 onChange={(e) => handleChange('default_rate', e.target.value)}
                 className="h-8 text-sm"
               />
@@ -82,6 +86,7 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
                 type="number"
                 step="1"
                 value={inputs.recovery_rate ?? defaults.recovery_rate}
+                data-field={`bonds.${bondType}.recovery_rate`}
                 onChange={(e) => handleChange('recovery_rate', e.target.value)}
                 className="h-8 text-sm"
               />
@@ -106,6 +111,7 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
                   type="number"
                   step="0.1"
                   value={inputs.current_term_premium ?? defaults.current_term_premium}
+                  data-field={`bonds.${bondType}.current_term_premium`}
                   onChange={(e) => handleChange('current_term_premium', e.target.value)}
                   className="h-8 text-sm"
                 />
@@ -117,6 +123,7 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
                   type="number"
                   step="0.1"
                   value={inputs.fair_term_premium ?? defaults.fair_term_premium}
+                  data-field={`bonds.${bondType}.fair_term_premium`}
                   onChange={(e) => handleChange('fair_term_premium', e.target.value)}
                   className="h-8 text-sm"
                 />
@@ -132,6 +139,7 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
                     type="number"
                     step="0.1"
                     value={inputs.credit_spread ?? defaults.credit_spread}
+                    data-field={`bonds.${bondType}.credit_spread`}
                     onChange={(e) => handleChange('credit_spread', e.target.value)}
                     className="h-8 text-sm"
                   />
@@ -154,6 +162,7 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
                     type="number"
                     step="0.1"
                     value={inputs.fair_credit_spread ?? defaults.fair_credit_spread}
+                    data-field={`bonds.${bondType}.fair_credit_spread`}
                     onChange={(e) => handleChange('fair_credit_spread', e.target.value)}
                     className="h-8 text-sm"
                   />
@@ -200,6 +209,7 @@ function BondGlobalInputs() {
               type="number"
               step="0.1"
               value={inputs.current_yield}
+              data-field="bonds.global.current_yield"
               onChange={(e) => handleChange('current_yield', e.target.value)}
               className="h-8 text-sm"
             />
@@ -211,6 +221,7 @@ function BondGlobalInputs() {
               type="number"
               step="0.5"
               value={inputs.duration}
+              data-field="bonds.global.duration"
               onChange={(e) => handleChange('duration', e.target.value)}
               className="h-8 text-sm"
             />
@@ -231,6 +242,7 @@ function BondGlobalInputs() {
                   type="number"
                   step="0.1"
                   value={inputs.current_term_premium}
+                  data-field="bonds.global.current_term_premium"
                   onChange={(e) => handleChange('current_term_premium', e.target.value)}
                   className="h-8 text-sm"
                 />
@@ -241,6 +253,7 @@ function BondGlobalInputs() {
                   type="number"
                   step="0.1"
                   value={inputs.fair_term_premium}
+                  data-field="bonds.global.fair_term_premium"
                   onChange={(e) => handleChange('fair_term_premium', e.target.value)}
                   className="h-8 text-sm"
                 />
@@ -292,6 +305,7 @@ function InflationLinkedInputs() {
               type="number"
               step="0.1"
               value={inputs.current_real_yield}
+              data-field="bonds.inflation_linked.current_real_yield"
               onChange={(e) => handleChange('current_real_yield', e.target.value)}
               className="h-8 text-sm"
             />
@@ -304,6 +318,7 @@ function InflationLinkedInputs() {
               type="number"
               step="0.1"
               value={inputs.duration}
+              data-field="bonds.inflation_linked.duration"
               onChange={(e) => handleChange('duration', e.target.value)}
               className="h-8 text-sm"
             />
@@ -324,6 +339,7 @@ function InflationLinkedInputs() {
                   type="number"
                   step="0.05"
                   value={inputs.current_real_term_premium}
+                  data-field="bonds.inflation_linked.current_real_term_premium"
                   onChange={(e) => handleChange('current_real_term_premium', e.target.value)}
                   className="h-8 text-sm"
                 />
@@ -334,6 +350,7 @@ function InflationLinkedInputs() {
                   type="number"
                   step="0.05"
                   value={inputs.fair_real_term_premium}
+                  data-field="bonds.inflation_linked.fair_real_term_premium"
                   onChange={(e) => handleChange('fair_real_term_premium', e.target.value)}
                   className="h-8 text-sm"
                 />
@@ -344,6 +361,7 @@ function InflationLinkedInputs() {
                   type="number"
                   step="0.01"
                   value={inputs.inflation_beta}
+                  data-field="bonds.inflation_linked.inflation_beta"
                   onChange={(e) => handleChange('inflation_beta', e.target.value)}
                   className="h-8 text-sm"
                 />
@@ -354,6 +372,7 @@ function InflationLinkedInputs() {
                   type="number"
                   step="0.01"
                   value={inputs.index_lag_drag}
+                  data-field="bonds.inflation_linked.index_lag_drag"
                   onChange={(e) => handleChange('index_lag_drag', e.target.value)}
                   className="h-8 text-sm"
                 />
@@ -364,6 +383,7 @@ function InflationLinkedInputs() {
                   type="number"
                   step="0.01"
                   value={inputs.liquidity_technical}
+                  data-field="bonds.inflation_linked.liquidity_technical"
                   onChange={(e) => handleChange('liquidity_technical', e.target.value)}
                   className="h-8 text-sm"
                 />
@@ -377,9 +397,17 @@ function InflationLinkedInputs() {
 }
 
 export function BondInputPanel() {
+  const bondType = useNavStore((state) => state.bondType);
+  const setBondType = useNavStore((state) => state.setBondType);
+
   return (
     <div className="space-y-4">
-      <Tabs defaultValue="global" className="w-full">
+      {/* Controlled so breakdown chips can open a bond type */}
+      <Tabs
+        value={bondType}
+        onValueChange={(value) => setBondType(value as BondType)}
+        className="w-full"
+      >
         <TabsList className="grid w-full grid-cols-4">
           {BOND_TYPES.map(({ key, label }) => (
             <TabsTrigger key={key} value={key} className="text-xs">

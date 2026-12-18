@@ -1,6 +1,7 @@
 'use client';
 
 import { useInputStore } from '@/stores/inputStore';
+import { useNavStore } from '@/stores/navStore';
 import { DEFAULT_INPUTS, DEFAULT_INPUTS_GK_EQUITY } from '@/lib/constants';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Label } from '@/components/ui/label';
@@ -42,6 +43,7 @@ function EquityRegionInputsRA({ region }: { region: EquityRegion }) {
               type="number"
               step="0.1"
               value={inputs.dividend_yield}
+              data-field={`equity.${region}.dividend_yield`}
               onChange={(e) => handleChange('dividend_yield', e.target.value)}
               className="h-8 text-sm"
             />
@@ -55,6 +57,7 @@ function EquityRegionInputsRA({ region }: { region: EquityRegion }) {
                 type="number"
                 step="0.1"
                 value={inputs.current_caey}
+                data-field={`equity.${region}.current_caey`}
                 onChange={(e) => handleChange('current_caey', e.target.value)}
                 className="h-8 text-sm"
               />
@@ -78,6 +81,7 @@ function EquityRegionInputsRA({ region }: { region: EquityRegion }) {
                 type="number"
                 step="0.1"
                 value={inputs.fair_caey}
+                data-field={`equity.${region}.fair_caey`}
                 onChange={(e) => handleChange('fair_caey', e.target.value)}
                 className="h-8 text-sm"
               />
@@ -104,6 +108,7 @@ function EquityRegionInputsRA({ region }: { region: EquityRegion }) {
                   type="number"
                   step="0.1"
                   value={inputs.real_eps_growth}
+                  data-field={`equity.${region}.real_eps_growth`}
                   onChange={(e) => handleChange('real_eps_growth', e.target.value)}
                   className="h-8 text-sm"
                 />
@@ -116,6 +121,7 @@ function EquityRegionInputsRA({ region }: { region: EquityRegion }) {
                   type="number"
                   step="0.1"
                   value={inputs.regional_eps_growth}
+                  data-field={`equity.${region}.regional_eps_growth`}
                   onChange={(e) => handleChange('regional_eps_growth', e.target.value)}
                   className="h-8 text-sm"
                 />
@@ -150,6 +156,7 @@ function EquityRegionInputsRA({ region }: { region: EquityRegion }) {
                   max="100"
                   step="5"
                   value={inputs.reversion_speed}
+                  data-field={`equity.${region}.reversion_speed`}
                   onChange={(e) => handleChange('reversion_speed', e.target.value)}
                   className="h-8 text-sm w-20"
                 />
@@ -221,6 +228,7 @@ function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
               type="number"
               step="0.1"
               value={inputs.dividend_yield}
+              data-field={`equity.${region}.dividend_yield`}
               onChange={(e) => handleChange('dividend_yield', e.target.value)}
               className="h-8 text-sm"
             />
@@ -233,6 +241,7 @@ function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
               type="number"
               step="0.1"
               value={inputs.net_buyback_yield}
+              data-field={`equity.${region}.net_buyback_yield`}
               onChange={(e) => handleChange('net_buyback_yield', e.target.value)}
               className="h-8 text-sm"
             />
@@ -253,6 +262,7 @@ function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
             type="number"
             step="0.1"
             value={inputs.revenue_growth}
+            data-field={`equity.${region}.revenue_growth`}
             onChange={(e) => handleChange('revenue_growth', e.target.value)}
             className="h-8 text-sm"
           />
@@ -278,6 +288,7 @@ function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
                 type="number"
                 step="0.1"
                 value={inputs.revenue_gdp_wedge}
+                data-field={`equity.${region}.revenue_gdp_wedge`}
                 onChange={(e) => handleChange('revenue_gdp_wedge', e.target.value)}
                 className="h-8 text-sm w-20"
               />
@@ -294,6 +305,7 @@ function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
             type="number"
             step="0.1"
             value={inputs.margin_change}
+            data-field={`equity.${region}.margin_change`}
             onChange={(e) => handleChange('margin_change', e.target.value)}
             className="h-8 text-sm"
           />
@@ -314,6 +326,7 @@ function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
               type="number"
               step="0.5"
               value={inputs.current_pe}
+              data-field={`equity.${region}.current_pe`}
               onChange={(e) => handleChange('current_pe', e.target.value)}
               className="h-8 text-sm"
             />
@@ -326,6 +339,7 @@ function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
               type="number"
               step="0.5"
               value={inputs.target_pe}
+              data-field={`equity.${region}.target_pe`}
               onChange={(e) => handleChange('target_pe', e.target.value)}
               className="h-8 text-sm"
             />
@@ -375,6 +389,8 @@ function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
 
 export function EquityInputPanel() {
   const { equityModelType, setEquityModelType } = useInputStore();
+  const equityRegion = useNavStore((state) => state.equityRegion);
+  const setEquityRegion = useNavStore((state) => state.setEquityRegion);
 
   return (
     <div className="space-y-4">
@@ -411,7 +427,12 @@ export function EquityInputPanel() {
         </p>
       )}
 
-      <Tabs defaultValue="us" className="w-full">
+      {/* Controlled so breakdown chips can open a region */}
+      <Tabs
+        value={equityRegion}
+        onValueChange={(value) => setEquityRegion(value as EquityRegion)}
+        className="w-full"
+      >
         <TabsList className="grid w-full grid-cols-4">
           {EQUITY_REGIONS.map(({ key, label, flag }) => (
             <TabsTrigger key={key} value={key} className="text-xs">

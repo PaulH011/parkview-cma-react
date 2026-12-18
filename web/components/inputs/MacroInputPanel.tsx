@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useInputStore } from '@/stores/inputStore';
+import { useNavStore } from '@/stores/navStore';
 import { useMacroPreview } from '@/hooks/useMacroPreview';
 import { DEFAULT_INPUTS, MACRO_FIELD_NAMES } from '@/lib/constants';
 import { BUILDING_BLOCK_CASCADE } from '@/lib/formulas';
@@ -158,6 +159,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
                 type="number"
                 step="0.1"
                 value={inputs.inflation_forecast}
+                data-field={`macro.${region}.inflation_forecast`}
                 onChange={(e) => handleChange('inflation_forecast', e.target.value)}
                 className="h-8 text-sm"
               />
@@ -182,6 +184,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
                 type="number"
                 step="0.1"
                 value={inputs.rgdp_growth}
+                data-field={`macro.${region}.rgdp_growth`}
                 onChange={(e) => handleChange('rgdp_growth', e.target.value)}
                 className="h-8 text-sm"
               />
@@ -206,6 +209,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
                 type="number"
                 step="0.1"
                 value={inputs.tbill_forecast}
+                data-field={`macro.${region}.tbill_forecast`}
                 onChange={(e) => handleChange('tbill_forecast', e.target.value)}
                 className="h-8 text-sm"
               />
@@ -235,6 +239,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
                   type="number"
                   step="0.1"
                   value={inputs.population_growth}
+                  data-field={`macro.${region}.population_growth`}
                   onChange={(e) => handleChange('population_growth', e.target.value)}
                   className="h-8 text-sm"
                 />
@@ -245,6 +250,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
                   type="number"
                   step="0.1"
                   value={inputs.productivity_growth}
+                  data-field={`macro.${region}.productivity_growth`}
                   onChange={(e) => handleChange('productivity_growth', e.target.value)}
                   className="h-8 text-sm"
                 />
@@ -255,6 +261,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
                   type="number"
                   step="0.1"
                   value={inputs.my_ratio}
+                  data-field={`macro.${region}.my_ratio`}
                   onChange={(e) => handleChange('my_ratio', e.target.value)}
                   className="h-8 text-sm"
                 />
@@ -285,6 +292,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
                   type="number"
                   step="0.1"
                   value={inputs.current_headline_inflation}
+                  data-field={`macro.${region}.current_headline_inflation`}
                   onChange={(e) => handleChange('current_headline_inflation', e.target.value)}
                   className="h-8 text-sm"
                 />
@@ -295,6 +303,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
                   type="number"
                   step="0.1"
                   value={inputs.long_term_inflation}
+                  data-field={`macro.${region}.long_term_inflation`}
                   onChange={(e) => handleChange('long_term_inflation', e.target.value)}
                   className="h-8 text-sm"
                 />
@@ -325,6 +334,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
                   type="number"
                   step="0.1"
                   value={inputs.current_tbill}
+                  data-field={`macro.${region}.current_tbill`}
                   onChange={(e) => handleChange('current_tbill', e.target.value)}
                   className="h-8 text-sm"
                 />
@@ -335,6 +345,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
                   type="number"
                   step="0.1"
                   value={inputs.country_factor}
+                  data-field={`macro.${region}.country_factor`}
                   onChange={(e) => handleChange('country_factor', e.target.value)}
                   className="h-8 text-sm"
                 />
@@ -354,12 +365,20 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
 
 export function MacroInputPanel() {
   const baseCurrency = useInputStore((state) => state.baseCurrency);
+  const macroRegion = useNavStore((state) => state.macroRegion);
+  const setMacroRegion = useNavStore((state) => state.setMacroRegion);
   const regions = baseCurrency === 'chf' ? REGIONS_CHF : REGIONS;
+  // The CH tab only exists in CHF base — fall back if it was left selected
+  const activeRegion = regions.some(({ key }) => key === macroRegion) ? macroRegion : 'us';
 
   return (
     <div className="space-y-4">
-      {/* Region Tabs */}
-      <Tabs defaultValue="us" className="w-full">
+      {/* Region Tabs (controlled so breakdown chips can open a region) */}
+      <Tabs
+        value={activeRegion}
+        onValueChange={(value) => setMacroRegion(value as MacroRegion)}
+        className="w-full"
+      >
         <TabsList className={`grid w-full ${regions.length === 5 ? 'grid-cols-5' : 'grid-cols-4'}`}>
           {regions.map(({ key, label }) => (
             <TabsTrigger key={key} value={key} className="text-xs">

@@ -33,6 +33,7 @@ export function AlternativesInputPanel() {
             type="number"
             step="0.1"
             value={absoluteReturn.trading_alpha}
+            data-field="alt.trading_alpha"
             onChange={(e) => handleChange('trading_alpha', e.target.value)}
             className="h-8 text-sm"
           />
@@ -58,6 +59,7 @@ export function AlternativesInputPanel() {
               type="number"
               step="0.05"
               value={absoluteReturn.beta_market}
+              data-field="alt.beta_market"
               onChange={(e) => handleChange('beta_market', e.target.value)}
               className="h-8 text-sm"
             />
@@ -70,6 +72,7 @@ export function AlternativesInputPanel() {
               type="number"
               step="0.05"
               value={absoluteReturn.beta_size}
+              data-field="alt.beta_size"
               onChange={(e) => handleChange('beta_size', e.target.value)}
               className="h-8 text-sm"
             />
@@ -82,6 +85,7 @@ export function AlternativesInputPanel() {
               type="number"
               step="0.05"
               value={absoluteReturn.beta_value}
+              data-field="alt.beta_value"
               onChange={(e) => handleChange('beta_value', e.target.value)}
               className="h-8 text-sm"
             />
@@ -94,6 +98,7 @@ export function AlternativesInputPanel() {
               type="number"
               step="0.05"
               value={absoluteReturn.beta_profitability}
+              data-field="alt.beta_profitability"
               onChange={(e) => handleChange('beta_profitability', e.target.value)}
               className="h-8 text-sm"
             />
@@ -106,6 +111,7 @@ export function AlternativesInputPanel() {
               type="number"
               step="0.05"
               value={absoluteReturn.beta_investment}
+              data-field="alt.beta_investment"
               onChange={(e) => handleChange('beta_investment', e.target.value)}
               className="h-8 text-sm"
             />
@@ -118,6 +124,7 @@ export function AlternativesInputPanel() {
               type="number"
               step="0.05"
               value={absoluteReturn.beta_momentum}
+              data-field="alt.beta_momentum"
               onChange={(e) => handleChange('beta_momentum', e.target.value)}
               className="h-8 text-sm"
             />

@@ -1,5 +1,6 @@
 'use client';
 
+import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -12,7 +13,29 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { ArrowLeft, BookOpen, Calculator, TrendingUp, Building2, BarChart3, Target, Table } from 'lucide-react';
 
+// Tabs of the Default Assumptions section, addressable as ?defaults=<key>
+// (the dashboard's breakdown links here, e.g. ?defaults=constants#default-assumptions)
+const DEFAULTS_TABS: Record<string, string> = {
+  macro: 'macro-defaults',
+  bonds: 'bonds-defaults',
+  equity: 'equity-defaults',
+  alt: 'alt-defaults',
+  constants: 'constants-defaults',
+  vol: 'vol-defaults',
+};
+
+// The query string does not change while the page is open
+const subscribeToNothing = () => () => {};
+const getSearch = () => window.location.search;
+const getServerSearch = () => '';
+
 export default function MethodologyPage() {
+  // Read on the client only, so the server-rendered markup still hydrates cleanly
+  const search = useSyncExternalStore(subscribeToNothing, getSearch, getServerSearch);
+  const requestedTab = DEFAULTS_TABS[new URLSearchParams(search).get('defaults') ?? ''];
+  const [selectedTab, setSelectedTab] = useState<string | null>(null);
+  const defaultsTab = selectedTab ?? requestedTab ?? 'macro-defaults';
+
   return (
     <div className="container mx-auto px-4 py-8 max-w-5xl">
       {/* Header */}
@@ -776,7 +799,7 @@ export default function MethodologyPage() {
       </section>
 
       {/* Default Assumptions */}
-      <section id="default-assumptions" className="mb-12">
+      <section id="default-assumptions" className="mb-12 scroll-mt-24">
         <h2 className="text-2xl font-bold text-slate-800 border-b-2 border-slate-800 pb-2 mb-4 flex items-center gap-2">
           <Table className="h-6 w-6" />
           Default Assumptions
@@ -786,12 +809,13 @@ export default function MethodologyPage() {
           and long-term estimates as of January 2026. Users can override any of these inputs in the dashboard.
         </p>
 
-        <Tabs defaultValue="macro-defaults" className="w-full">
-          <TabsList className="grid w-full grid-cols-5">
+        <Tabs value={defaultsTab} onValueChange={setSelectedTab} className="w-full">
+          <TabsList className="grid w-full grid-cols-3 md:grid-cols-6 h-auto">
             <TabsTrigger value="macro-defaults">Macro</TabsTrigger>
             <TabsTrigger value="bonds-defaults">Bonds</TabsTrigger>
             <TabsTrigger value="equity-defaults">Equity</TabsTrigger>
             <TabsTrigger value="alt-defaults">Absolute Return</TabsTrigger>
+            <TabsTrigger value="constants-defaults">Model Constants</TabsTrigger>
             <TabsTrigger value="vol-defaults">Volatility</TabsTrigger>
           </TabsList>
 
@@ -1016,17 +1040,18 @@ export default function MethodologyPage() {
                         <th className="p-2 text-left">Factor</th>
                         <th className="p-2 text-right">Beta Exposure</th>
                         <th className="p-2 text-right">Historical Premium</th>
+                        <th className="p-2 text-right">Expected Premium (50%)</th>
                         <th className="p-2 text-right">Contribution</th>
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="border-b"><td className="p-2 font-medium">Market (MKT-RF)</td><td className="p-2 text-right">0.30</td><td className="p-2 text-right">E[Equity] - E[T-Bill]</td><td className="p-2 text-right">Dynamic</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Size (SMB)</td><td className="p-2 text-right">0.10</td><td className="p-2 text-right">2.00%</td><td className="p-2 text-right">0.20%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Value (HML)</td><td className="p-2 text-right">0.05</td><td className="p-2 text-right">3.00%</td><td className="p-2 text-right">0.15%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Profitability (RMW)</td><td className="p-2 text-right">0.05</td><td className="p-2 text-right">2.50%</td><td className="p-2 text-right">0.13%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Investment (CMA)</td><td className="p-2 text-right">0.05</td><td className="p-2 text-right">2.50%</td><td className="p-2 text-right">0.13%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Momentum (UMD)</td><td className="p-2 text-right">0.10</td><td className="p-2 text-right">6.00%</td><td className="p-2 text-right">0.60%</td></tr>
-                      <tr className="border-b font-semibold"><td className="p-2">Trading Alpha</td><td className="p-2 text-right">--</td><td className="p-2 text-right">~2.00% (historical)</td><td className="p-2 text-right">1.00%</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Market (MKT-RF)</td><td className="p-2 text-right">0.30</td><td className="p-2 text-right">--</td><td className="p-2 text-right">E[US Equity] - E[T-Bill]</td><td className="p-2 text-right">Dynamic</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Size (SMB)</td><td className="p-2 text-right">0.10</td><td className="p-2 text-right">2.00%</td><td className="p-2 text-right">1.00%</td><td className="p-2 text-right">0.10%</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Value (HML)</td><td className="p-2 text-right">0.05</td><td className="p-2 text-right">3.00%</td><td className="p-2 text-right">1.50%</td><td className="p-2 text-right">0.08%</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Profitability (RMW)</td><td className="p-2 text-right">0.05</td><td className="p-2 text-right">2.50%</td><td className="p-2 text-right">1.25%</td><td className="p-2 text-right">0.06%</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Investment (CMA)</td><td className="p-2 text-right">0.05</td><td className="p-2 text-right">2.50%</td><td className="p-2 text-right">1.25%</td><td className="p-2 text-right">0.06%</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Momentum (UMD)</td><td className="p-2 text-right">0.10</td><td className="p-2 text-right">6.00%</td><td className="p-2 text-right">3.00%</td><td className="p-2 text-right">0.30%</td></tr>
+                      <tr className="border-b font-semibold"><td className="p-2">Trading Alpha</td><td className="p-2 text-right">--</td><td className="p-2 text-right">~2.00%</td><td className="p-2 text-right">1.00%</td><td className="p-2 text-right">1.00%</td></tr>
                     </tbody>
                   </table>
                 </div>
@@ -1040,6 +1065,48 @@ export default function MethodologyPage() {
                     </p>
                   </CardContent>
                 </Card>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Model Constants (fixed, not user-adjustable) */}
+          <TabsContent value="constants-defaults" className="mt-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">Model Constants (Fixed Defaults)</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-slate-600 mb-4">
+                  These values are built into the calculation and cannot be changed from the input panel.
+                  In the dashboard&apos;s component breakdowns they are the terms marked with a lock.
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm border-collapse">
+                    <thead>
+                      <tr className="bg-slate-800 text-white">
+                        <th className="p-2 text-left">Constant</th>
+                        <th className="p-2 text-right">Value</th>
+                        <th className="p-2 text-left">Where it is used</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr className="border-b"><td className="p-2 font-medium">Forecast horizon</td><td className="p-2 text-right">10 years</td><td className="p-2 text-slate-600">All asset classes; bond and Grinold-Kroner valuation are spread over it</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Current / long-term weights</td><td className="p-2 text-right">30% / 70%</td><td className="p-2 text-slate-600">Macro: E[Inflation] and E[T-Bill] = 30% × current + 70% × long-term</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">T-Bill rate floor</td><td className="p-2 text-right">-0.75%</td><td className="p-2 text-slate-600">Macro: lower bound on the long-term T-Bill rate</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Global GDP weights</td><td className="p-2 text-right">US 26 / Eurozone 15 / Japan 5 / EM 40</td><td className="p-2 text-slate-600">Global GDP growth (rescaled to 100%), which caps RA equity earnings growth</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Bond index maturity</td><td className="p-2 text-right">10 years</td><td className="p-2 text-slate-600">Bond roll return: Roll = (Term Premium ÷ Maturity) × Duration</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Term premium path</td><td className="p-2 text-right">Current in year 1, fair from year 2</td><td className="p-2 text-slate-600">Bond yield: Avg Term Premium = (Current + 9 × Fair) ÷ 10</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Term premium reversion</td><td className="p-2 text-right">97.4%</td><td className="p-2 text-slate-600">Bond valuation: share of the gap to fair value closed over the horizon (3% a month for 120 months)</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Credit spread reversion</td><td className="p-2 text-right">50%</td><td className="p-2 text-slate-600">Bonds HY valuation: share of the gap to the fair credit spread closed over the horizon</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">EM spread over US T-Bill</td><td className="p-2 text-right">2.00%</td><td className="p-2 text-slate-600">Bonds EM yield: added to the US T-Bill path</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Sovereign default / recovery rate</td><td className="p-2 text-right">0% / 100%</td><td className="p-2 text-slate-600">Bonds Global and Bonds Inflation Linked are treated as default-free</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Country / regional EPS weights</td><td className="p-2 text-right">50% / 50%</td><td className="p-2 text-slate-600">Equity (RA): blended real EPS growth</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">CAEY reversion period</td><td className="p-2 text-right">20 years</td><td className="p-2 text-slate-600">Equity (RA) valuation: time for CAEY to revert fully to fair value</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Factor premium haircut</td><td className="p-2 text-right">50%</td><td className="p-2 text-slate-600">Absolute Return: expected Size, Value, Profitability, Investment and Momentum premia are half their historical level (see the Absolute Return tab)</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">FX carry / PPP weights</td><td className="p-2 text-right">30% / 70%</td><td className="p-2 text-slate-600">FX adjustment: 30% × T-Bill differential + 70% × inflation differential</td></tr>
+                    </tbody>
+                  </table>
+                </div>
               </CardContent>
             </Card>
           </TabsContent>

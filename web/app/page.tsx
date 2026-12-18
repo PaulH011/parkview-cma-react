@@ -10,6 +10,7 @@ import { MacroInputPanel } from '@/components/inputs/MacroInputPanel';
 import { BondInputPanel } from '@/components/inputs/BondInputPanel';
 import { EquityInputPanel } from '@/components/inputs/EquityInputPanel';
 import { AlternativesInputPanel } from '@/components/inputs/AlternativesInputPanel';
+import { FieldFocusController } from '@/components/inputs/FieldFocusController';
 import { ResultsTable } from '@/components/results/ResultsTable';
 import { BenchmarkComparison } from '@/components/results/BenchmarkComparison';
 import { RiskReturnChart } from '@/components/results/RiskReturnChart';
@@ -21,6 +22,8 @@ import { ScenarioManager } from '@/components/scenarios/ScenarioManager';
 import { useCalculation } from '@/hooks/useCalculation';
 import { useInputStore } from '@/stores/inputStore';
 import { useAuthStore } from '@/stores/authStore';
+import { useNavStore } from '@/stores/navStore';
+import type { InputTab } from '@/lib/types';
 import { getLastRefresh } from '@/lib/api';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -73,6 +76,9 @@ export default function Dashboard() {
   const equityModelType = useInputStore((state) => state.equityModelType);
   const absoluteReturn = useInputStore((state) => state.absoluteReturn);
   const advancedMode = useInputStore((state) => state.advancedMode);
+  // Controlled so a breakdown chip can open the tab that holds its input
+  const activeInputTab = useNavStore((state) => state.activeTab);
+  const setActiveInputTab = useNavStore((state) => state.setActiveTab);
   const setAdvancedMode = useInputStore((state) => state.setAdvancedMode);
   const fetchDefaultsFromAPI = useInputStore((state) => state.fetchDefaultsFromAPI);
   const isSuperUser = useAuthStore((state) => state.isSuperUser);
@@ -193,7 +199,12 @@ export default function Dashboard() {
                   />
                 </div>
 
-                <Tabs defaultValue="macro" className="w-full">
+                <FieldFocusController />
+                <Tabs
+                  value={activeInputTab}
+                  onValueChange={(value) => setActiveInputTab(value as InputTab)}
+                  className="w-full"
+                >
                   <TabsList className="grid w-full grid-cols-4">
                     <TabsTrigger value="macro" className="text-xs">Macro</TabsTrigger>
                     <TabsTrigger value="bonds" className="text-xs">Bonds</TabsTrigger>
