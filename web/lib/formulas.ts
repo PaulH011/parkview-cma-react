@@ -26,7 +26,7 @@ import type {
 // ---------------------------------------------------------------------------
 
 export type TermKind = 'input' | 'default' | 'calculated';
-export type TermFormat = 'pct' | 'weight' | 'years' | 'multiple' | 'beta' | 'text';
+export type TermFormat = 'pct' | 'weight' | 'years' | 'multiple' | 'beta' | 'price' | 'text';
 /** Tab of the methodology page's Default Assumptions section */
 export type MethodologyTab = 'macro' | 'bonds' | 'equity' | 'alt' | 'constants';
 
@@ -1331,11 +1331,11 @@ const INCOME_COLOR = '#0ea5e9';
 const BOND_INCOME: FormulaComponent = {
   key: 'income_return',
   name: 'Income Return',
-  formula: ['Income Return = Avg Coupon'],
+  formula: ['Income Return = Avg Coupon ÷ Avg Price'],
   description: (ctx) =>
     ctx.assetKey === 'inflation_linked'
-      ? 'Cash coupons paid by the index, taken as its weighted average (real) coupon. The inflation uplift accrues to principal and is not counted as income.'
-      : 'Cash coupons paid by the index, taken as its weighted average coupon rate.',
+      ? 'Cash coupons as a share of the money invested: the weighted average (real) coupon of the index divided by its average price. The inflation uplift accrues to principal and is not counted as income.'
+      : 'Cash coupons as a share of the money invested: the weighted average coupon of the index divided by its average price. An index trading below par pays more income per unit invested than its coupon rate.',
   terms: [
     {
       label: 'Avg Coupon',
@@ -1343,6 +1343,13 @@ const BOND_INCOME: FormulaComponent = {
       format: 'pct',
       from: 'income_coupon_rate',
       target: bondField('coupon_rate'),
+    },
+    {
+      label: 'Avg Price',
+      kind: 'input',
+      format: 'price',
+      from: 'income_price',
+      target: bondField('price'),
     },
   ],
   color: INCOME_COLOR,
@@ -1450,6 +1457,9 @@ export function formatTermValue(value: unknown, format: TermFormat): string {
       return `${value.toFixed(1)}x`;
     case 'beta':
       return value.toFixed(2);
+    case 'price':
+      // Bond price as a fraction of par: 0.9474 = 94.74
+      return (value * 100).toFixed(2);
     default:
       return String(value);
   }
@@ -1527,6 +1537,8 @@ export const INPUT_DISPLAY_NAMES: Record<string, string> = {
   current_yield: 'Current Yield',
   duration: 'Duration',
   maturity: 'Maturity',
+  coupon_rate: 'Avg Coupon',
+  price: 'Avg Price',
   current_term_premium: 'Current Term Premium',
   fair_term_premium: 'Fair Term Premium',
   current_real_yield: 'Current Real Yield',

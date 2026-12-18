@@ -1010,16 +1010,23 @@ class CMEEngine:
     @staticmethod
     def _coupon_income(inputs: Dict[str, Any]):
         """
-        Income return of a bond index: its average coupon rate.
+        Income return of a bond index: its average coupon divided by its
+        average price (the running yield on the money invested).
 
-        Returns the income return and the input-tracking entry for it.
+        Returns the income return and the input-tracking entries for it.
         """
         coupon = inputs.get('coupon_rate')
         if coupon is None:
             return 0.0, {}
-        return coupon.value, {
+        tracked = {
             'income_coupon_rate': {'value': coupon.value, 'source': coupon.source.value},
         }
+        price = inputs.get('price')
+        if price is None or price.value <= 0:
+            # No usable price: fall back to the coupon rate (bond priced at par)
+            return coupon.value, tracked
+        tracked['income_price'] = {'value': price.value, 'source': price.source.value}
+        return coupon.value / price.value, tracked
 
     def _extract_bond_inputs(self, forecast) -> Dict[str, Dict[str, Any]]:
         """Extract input tracking from bond forecast."""

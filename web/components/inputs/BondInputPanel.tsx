@@ -39,7 +39,7 @@ function CouponField({
             <Info className="h-3 w-3 text-slate-400 cursor-help" />
           </HoverCardTrigger>
           <HoverCardContent className="text-xs w-64">
-            <p>Weighted average coupon of the index. It sets the <strong>Income Return</strong> column.</p>
+            <p>Weighted average coupon of the index. <strong>Income Return = Avg Coupon ÷ Avg Price</strong>.</p>
             <p className="mt-1 text-slate-500">It does not change the expected return.</p>
           </HoverCardContent>
         </HoverCard>
@@ -53,6 +53,45 @@ function CouponField({
         className="h-8 text-sm"
       />
       <p className="text-xs text-slate-400">Default: {defaultValue}%</p>
+    </div>
+  );
+}
+
+/** Index average price: turns the coupon into income per unit invested */
+function PriceField({
+  value,
+  defaultValue,
+  dataField,
+  onChange,
+}: {
+  value: number | undefined;
+  defaultValue: number | undefined;
+  dataField: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Label className="text-xs flex items-center gap-1">
+        Avg Price (% of par)
+        <HoverCard openDelay={200}>
+          <HoverCardTrigger asChild>
+            <Info className="h-3 w-3 text-slate-400 cursor-help" />
+          </HoverCardTrigger>
+          <HoverCardContent className="text-xs w-64">
+            <p>Weighted average price of the index. <strong>Income Return = Avg Coupon ÷ Avg Price</strong>.</p>
+            <p className="mt-1 text-slate-500">It does not change the expected return.</p>
+          </HoverCardContent>
+        </HoverCard>
+      </Label>
+      <Input
+        type="number"
+        step="0.1"
+        value={value ?? defaultValue ?? ''}
+        data-field={dataField}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-8 text-sm"
+      />
+      <p className="text-xs text-slate-400">Default: {defaultValue}</p>
     </div>
   );
 }
@@ -126,7 +165,26 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
 
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
-            <Label className="text-xs">Current Yield (%)</Label>
+            <Label className="text-xs flex items-center gap-1">
+              Current Yield (%)
+              {bondType === 'hy' && (
+                <HoverCard openDelay={200}>
+                  <HoverCardTrigger asChild>
+                    <Info className="h-3 w-3 text-slate-400 cursor-help" />
+                  </HoverCardTrigger>
+                  <HoverCardContent className="text-xs w-64">
+                    <p>
+                      Enter the yield on the same basis as the credit spread:{' '}
+                      <strong>Treasury yield at the index maturity + option-adjusted spread</strong>.
+                    </p>
+                    <p className="mt-1 text-slate-500">
+                      Yield to worst is higher by the cost of the bonds&apos; call options. The model would count
+                      that cost as term premium.
+                    </p>
+                  </HoverCardContent>
+                </HoverCard>
+              )}
+            </Label>
             <Input
               type="number"
               step="0.1"
@@ -162,6 +220,12 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
             defaultValue={defaults.coupon_rate}
             dataField={`bonds.${bondType}.coupon_rate`}
             onChange={(value) => handleChange('coupon_rate', value)}
+          />
+          <PriceField
+            value={inputs.price}
+            defaultValue={defaults.price}
+            dataField={`bonds.${bondType}.price`}
+            onChange={(value) => handleChange('price', value)}
           />
         </div>
 
@@ -338,6 +402,12 @@ function BondGlobalInputs() {
             dataField="bonds.global.coupon_rate"
             onChange={(value) => handleChange('coupon_rate', value)}
           />
+          <PriceField
+            value={inputs.price}
+            defaultValue={defaults.price}
+            dataField="bonds.global.price"
+            onChange={(value) => handleChange('price', value)}
+          />
         </div>
       </div>
 
@@ -437,6 +507,12 @@ function InflationLinkedInputs() {
             defaultValue={defaults.coupon_rate}
             dataField="bonds.inflation_linked.coupon_rate"
             onChange={(value) => handleChange('coupon_rate', value)}
+          />
+          <PriceField
+            value={inputs.price}
+            defaultValue={defaults.price}
+            dataField="bonds.inflation_linked.price"
+            onChange={(value) => handleChange('price', value)}
           />
         </div>
       </div>
