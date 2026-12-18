@@ -95,6 +95,9 @@ INPUT_DEFAULTS = {
         # current_yield - E[T-Bill] (- credit_spread for high yield).
         # fair_term_premium is the fair premium at the index's own maturity:
         # a 10-year fair premium scaled by maturity / 10.
+        # coupon_rate and price set the Income Return only (coupon / price).
+        # price is in % of par: published for HY and US TIPS, otherwise
+        # estimated from the index's coupon, yield and maturity.
         "global": {
             # ICE US Treasury Core Bond Index (iShares GOVT)
             "usd": {
@@ -103,6 +106,7 @@ INPUT_DEFAULTS = {
                 "maturity": 7.5,
                 "fair_term_premium": 0.75,    # 1.00 at 10 years
                 "coupon_rate": 3.31,
+                "price": 90.0,                # estimated
             },
             # Bloomberg Euro Treasury Bond Index (iShares Core EUR Govt Bond)
             "eur": {
@@ -111,6 +115,7 @@ INPUT_DEFAULTS = {
                 "maturity": 8.5,
                 "fair_term_premium": 0.45,    # 0.50 at 10 years
                 "coupon_rate": 2.39,
+                "price": 90.8,                # estimated
             },
             # SBI Domestic Government 7-15 (iShares Swiss Domestic Government Bond 7-15)
             "chf": {
@@ -120,11 +125,14 @@ INPUT_DEFAULTS = {
                 # Flat Swiss curve: the implied term premium is slightly negative
                 "fair_term_premium": 0.20,
                 "coupon_rate": 0.99,
+                "price": 104.9,               # estimated
             },
         },
         # ICE BofA US High Yield Index (index characteristics on the SPDR SPHY page)
         "hy": {
-            "current_yield": 8.50,            # yield to worst
+            # Matched Treasury par yield (4.82) + option-adjusted spread (3.59).
+            # The index yield to worst is 8.50; the 0.09 gap is call-option cost.
+            "current_yield": 8.41,
             "duration": 3.1,                  # option-adjusted
             "maturity": 4.6,
             # The term premium is duration risk only: yield - T-Bill - credit spread.
@@ -136,6 +144,7 @@ INPUT_DEFAULTS = {
             "default_rate": 3.40,
             "recovery_rate": 40.0,
             "coupon_rate": 6.85,
+            "price": 94.74,                   # published index average price
         },
         # J.P. Morgan EMBI Global Diversified Core Index (iShares EMB)
         "em": {
@@ -148,13 +157,14 @@ INPUT_DEFAULTS = {
             "default_rate": 3.40,
             "recovery_rate": 55.0,
             "coupon_rate": 5.63,
+            "price": 87.6,                    # estimated
         },
         "inflation_linked": {
             # Current real term premium is derived: real yield - (E[T-Bill] - E[Inflation]).
             # Bloomberg 1-10 Year US TIPS Index (index characteristics on the SPDR TIPX page);
-            # real yield is that of the all-maturity TIPS index (iShares TIP).
+            # real yield is the US Treasury 5-year par real yield (matches the 4.6-year maturity).
             "usd": {
-                "current_real_yield": 2.80,
+                "current_real_yield": 2.71,
                 "duration": 4.2,
                 "maturity": 4.6,
                 "fair_real_term_premium": 0.35,   # 0.80 at 10 years
@@ -162,6 +172,7 @@ INPUT_DEFAULTS = {
                 "index_lag_drag": 0.10,
                 "liquidity_technical": 0.05,
                 "coupon_rate": 1.40,
+                "price": 94.41,               # published index average price
             },
             # Bloomberg Euro Government Inflation-Linked Bond Index (iShares IBCI)
             "eur": {
@@ -173,6 +184,7 @@ INPUT_DEFAULTS = {
                 "index_lag_drag": 0.15,
                 "liquidity_technical": 0.10,
                 "coupon_rate": 1.02,
+                "price": 93.9,                # estimated
             },
         },
     },

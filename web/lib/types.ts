@@ -53,6 +53,8 @@ export interface BondInputs {
   recovery_rate?: number;
   /** Index average coupon: drives the Income Return column only */
   coupon_rate?: number;
+  /** Index average price in % of par: Income Return = coupon / price */
+  price?: number;
 }
 
 // Regime-based Bonds Global (USD = UST/Global Agg, EUR = Bund/EUR sovereign agg)
@@ -67,6 +69,8 @@ export interface BondGlobalRegimeInputs {
   fair_term_premium: number;
   /** Index average coupon: drives the Income Return column only */
   coupon_rate?: number;
+  /** Index average price in % of par: Income Return = coupon / price */
+  price?: number;
 }
 
 export interface BondGlobalInputs {
@@ -89,6 +93,8 @@ export interface InflationLinkedRegimeInputs {
   liquidity_technical: number;
   /** Index average (real) coupon: drives the Income Return column only */
   coupon_rate?: number;
+  /** Index average price in % of par: Income Return = coupon / price */
+  price?: number;
 }
 
 export interface InflationLinkedInputs {

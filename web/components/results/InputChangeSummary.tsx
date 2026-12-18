@@ -13,6 +13,7 @@ import type { Overrides } from '@/lib/types';
 // Keys that stay as raw numbers (not multiplied by 100 for display)
 const RAW_KEYS = new Set([
   'duration',
+  'maturity',
   'my_ratio',
   'current_pe',
   'target_pe',
@@ -68,6 +69,8 @@ function displayName(key: string): string {
 }
 
 function formatValue(key: string, decimal: number): string {
+  // Bond price is sent as a fraction of par: 0.95 = 95.00
+  if (key === 'price') return (decimal * 100).toFixed(2);
   if (RAW_KEYS.has(key)) {
     // Display with appropriate precision
     return Number.isInteger(decimal) ? String(decimal) : decimal.toFixed(2);

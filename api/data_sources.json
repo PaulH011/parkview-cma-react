@@ -391,9 +391,9 @@
     "category": "Bonds",
     "subcategory": "High Yield",
     "unit": "%",
-    "source_description": "ICE BofA US High Yield Index yield-to-worst. FRED series BAMLH0A0HYM2EY.",
-    "lookup_hint": "Current US high yield bond index yield to worst",
-    "source_url": "https://fred.stlouisfed.org/series/BAMLH0A0HYM2EY"
+    "source_description": "US Treasury par yield at the average maturity of the ICE BofA US High Yield Index (about 5 years) plus the index option-adjusted spread (FRED series BAMLH0A0HYM2). Not the yield to worst: the yield must be on the same basis as the credit spread, otherwise the cost of the call options is counted as term premium.",
+    "lookup_hint": "US Treasury 5-year par yield plus the current US high yield option-adjusted spread",
+    "source_url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve"
   },
   "bonds.hy.duration": {
     "display_name": "High Yield Duration",
@@ -458,6 +458,15 @@
     "lookup_hint": "ICE BofA US High Yield Index average coupon",
     "source_url": "https://www.ssga.com/us/en/intermediary/etfs/spdr-portfolio-high-yield-bond-etf-sphy"
   },
+  "bonds.hy.price": {
+    "display_name": "High Yield Average Price",
+    "category": "Bonds",
+    "subcategory": "High Yield",
+    "unit": "% of par",
+    "source_description": "Weighted average price of the ICE BofA US High Yield Index, as published under Index Characteristics on the SPDR Portfolio High Yield Bond ETF (SPHY) page. Income Return = average coupon / average price. Drives the Income Return column only.",
+    "lookup_hint": "ICE BofA US High Yield Index average price",
+    "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-spdr-portfolio-high-yield-bond-index-etf-sphy"
+  },
   "bonds.em.current_yield": {
     "display_name": "EM Bonds Current Yield",
     "category": "Bonds",
@@ -519,6 +528,15 @@
     "unit": "%",
     "source_description": "Weighted average coupon of the J.P. Morgan EMBI Global Diversified Core Index, as published on the iShares J.P. Morgan USD Emerging Markets Bond ETF (EMB) page. Drives the Income Return column only.",
     "lookup_hint": "J.P. Morgan EMBI Global Diversified weighted average coupon",
+    "source_url": "https://www.ishares.com/us/products/239572/ishares-jp-morgan-usd-emerging-markets-bond-etf"
+  },
+  "bonds.em.price": {
+    "display_name": "EM Bonds Average Price",
+    "category": "Bonds",
+    "subcategory": "EM Bonds",
+    "unit": "% of par",
+    "source_description": "Average price of the J.P. Morgan EMBI Global Diversified Core Index. The fund page does not publish it, so the default is estimated from the index coupon, yield and maturity. Income Return = average coupon / average price. Drives the Income Return column only.",
+    "lookup_hint": "J.P. Morgan EMBI Global Diversified average bond price in % of par",
     "source_url": "https://www.ishares.com/us/products/239572/ishares-jp-morgan-usd-emerging-markets-bond-etf"
   },
   "equity.us.dividend_yield": {
@@ -800,7 +818,6 @@
     "lookup_hint": "Average hedge fund momentum factor beta exposure",
     "source_url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html"
   },
-
   "equity.us.net_buyback_yield": {
     "display_name": "US Net Buyback Yield",
     "category": "Equity (GK)",
@@ -846,7 +863,6 @@
     "lookup_hint": "S&P 500 revenue growth versus GDP growth international revenue exposure",
     "source_url": null
   },
-
   "equity.europe.net_buyback_yield": {
     "display_name": "Europe Net Buyback Yield",
     "category": "Equity (GK)",
@@ -892,7 +908,6 @@
     "lookup_hint": "European equity revenue growth versus GDP growth",
     "source_url": null
   },
-
   "equity.japan.net_buyback_yield": {
     "display_name": "Japan Net Buyback Yield",
     "category": "Equity (GK)",
@@ -938,7 +953,6 @@
     "lookup_hint": "Japanese equity revenue growth versus GDP growth",
     "source_url": null
   },
-
   "equity.em.net_buyback_yield": {
     "display_name": "EM Net Buyback Yield",
     "category": "Equity (GK)",
