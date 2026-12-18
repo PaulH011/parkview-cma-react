@@ -35,12 +35,15 @@ jobs:
           python-version: '3.12'
 
       - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y poppler-utils   # provides pdftotext (J.P. Morgan parser)
-          pip install openpyxl pymupdf            # BlackRock xlsx / SSGA coordinate parser
+        run: pip install openpyxl pymupdf   # BlackRock xlsx / SSGA coordinate parser (JPM is plain CSV)
 
+      # Providers refresh independently: if one source breaks, the script keeps that
+      # provider's previous numbers, still updates the others, and exits non-zero.
+      # continue-on-error lets the PR for the healthy providers open anyway; the last
+      # step then fails the run so the broken source is not missed.
       - name: Refresh snapshot
+        id: refresh
+        continue-on-error: true
         run: python scripts/refresh_benchmarks.py
 
       - name: Open PR if the snapshot changed
@@ -71,8 +74,10 @@ jobs:
 
           **Review before merging:** check the per-provider `as_of` dates advanced as
           expected and that no value moved implausibly (a parser break would show as a
-          large swing, an empty cell, or a stale `as_of`). Merging deploys to production
-          via Vercel.
+          large swing, an empty cell, or a stale `as_of`). If the workflow run that
+          produced this PR is red, one provider could not be refreshed and still shows
+          its previous numbers - see that run's "Refresh snapshot" log. Merging deploys
+          to production via Vercel.
 
           🤖 Generated with [Claude Code](https://claude.com/claude-code)
           EOF
@@ -84,3 +89,9 @@ jobs:
           else
             echo "An open PR already exists for $BRANCH; force-push updated it."
           fi
+
+      - name: Fail the run if a provider could not be refreshed or validated
+        if: steps.refresh.outcome == 'failure'
+        run: |
+          echo "::error::refresh_benchmarks.py reported a problem (a provider failed or a value failed validation). See the 'Refresh snapshot' step log."
+          exit 1
