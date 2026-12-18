@@ -448,6 +448,8 @@ export const useInputStore = create<InputState>((set, get) => ({
 
       for (const [key, value] of Object.entries(currentRegime)) {
         const defaultValue = defaultRegime[key as keyof BondGlobalRegimeInputs];
+        // Fetched defaults may predate a field (e.g. coupon_rate) — skip if absent
+        if (value === undefined || defaultValue === undefined) continue;
         if (isDifferent(value as number, defaultValue as number)) {
           if (key === 'duration') {
             regimeOverrides[key as keyof BondGlobalRegimeInputs] = value as number;
@@ -474,6 +476,8 @@ export const useInputStore = create<InputState>((set, get) => ({
 
       for (const [key, value] of Object.entries(currentRegime)) {
         const defaultValue = defaultRegime[key as keyof InflationLinkedRegimeInputs];
+        // Fetched defaults may predate a field (e.g. coupon_rate) — skip if absent
+        if (value === undefined || defaultValue === undefined) continue;
         if (isDifferent(value as number, defaultValue as number)) {
           if (key === 'duration' || key === 'inflation_beta') {
             regimeOverrides[key as keyof InflationLinkedRegimeInputs] = value as number;

@@ -17,6 +17,10 @@ class AssetResult(BaseModel):
     """Result for a single asset class."""
     expected_return_nominal: float
     expected_return_real: float
+    income_return: float = Field(
+        default=0.0,
+        description="Part of the nominal return expected to be paid out as cash income (coupons, dividends, cash interest)"
+    )
     components: Dict[str, float]
     inputs_used: Dict[str, Any]
     macro_dependencies: Dict[str, MacroDependencyResponse] = Field(

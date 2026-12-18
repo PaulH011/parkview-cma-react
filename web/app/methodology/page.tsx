@@ -11,7 +11,7 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, BookOpen, Calculator, TrendingUp, Building2, BarChart3, Target, Table } from 'lucide-react';
+import { ArrowLeft, BookOpen, Calculator, TrendingUp, Building2, BarChart3, Target, Table, Coins } from 'lucide-react';
 
 // Tabs of the Default Assumptions section, addressable as ?defaults=<key>
 // (the dashboard's breakdown links here, e.g. ?defaults=constants#default-assumptions)
@@ -71,6 +71,7 @@ export default function MethodologyPage() {
             <a href="#bonds" className="text-blue-600 hover:underline">Bonds</a>
             <a href="#equity" className="text-blue-600 hover:underline">Equity</a>
             <a href="#absolute-return" className="text-blue-600 hover:underline">Absolute Return</a>
+            <a href="#income-return" className="text-blue-600 hover:underline">Income Return</a>
             <a href="#default-assumptions" className="text-blue-600 hover:underline">Default Assumptions</a>
             <a href="#faq" className="text-blue-600 hover:underline">FAQ</a>
           </div>
@@ -822,6 +823,80 @@ export default function MethodologyPage() {
         </Card>
       </section>
 
+      {/* Income Return */}
+      <section id="income-return" className="mb-12 scroll-mt-24">
+        <h2 className="text-2xl font-bold text-slate-800 border-b-2 border-slate-800 pb-2 mb-4 flex items-center gap-2">
+          <Coins className="h-6 w-6" />
+          Income Return
+        </h2>
+
+        <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 font-mono text-sm mb-6">
+          <strong>Nominal Return = Income Return + Capital Return</strong>
+        </div>
+
+        <p className="mb-4">
+          The <strong>Income Return</strong> column shows the part of each nominal return that is expected to be paid
+          out as cash: coupons, dividends or interest. It is a split of the nominal return, <strong>not an extra
+          building block</strong>. Changing an income input such as a bond&apos;s average coupon changes the split
+          between income and capital, not the expected return.
+        </p>
+
+        <div className="overflow-x-auto mb-6">
+          <table className="w-full text-sm border-collapse">
+            <thead>
+              <tr className="bg-slate-800 text-white">
+                <th className="p-2 text-left">Asset class</th>
+                <th className="p-2 text-left">Income measure</th>
+                <th className="p-2 text-right">Default</th>
+                <th className="p-2 text-left">Reference index and source</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="border-b"><td className="p-2 font-medium">Liquidity</td><td className="p-2">E[T-Bill] of the base currency</td><td className="p-2 text-right">= nominal return</td><td className="p-2 text-slate-600">Computed by the macro model. Cash earns its whole return as interest.</td></tr>
+              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Global (USD)</td><td className="p-2">Index average coupon</td><td className="p-2 text-right">3.32%</td><td className="p-2 text-slate-600">ICE US Treasury Core Bond Index (iShares U.S. Treasury Bond ETF, 16 Dec 2026)</td></tr>
+              <tr className="border-b"><td className="p-2 font-medium">Bonds Global (EUR)</td><td className="p-2">Index average coupon</td><td className="p-2 text-right">2.39%</td><td className="p-2 text-slate-600">Bloomberg Euro Treasury Bond Index (iShares Core € Govt Bond UCITS ETF, 16 Dec 2026)</td></tr>
+              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Global (CHF)</td><td className="p-2">Index average coupon</td><td className="p-2 text-right">0.99%</td><td className="p-2 text-slate-600">SBI Domestic Government 7-15 (iShares Swiss Domestic Government Bond 7-15 ETF, 17 Dec 2026). The 7-15 year bucket is the closest published match to the 9-year duration assumption.</td></tr>
+              <tr className="border-b"><td className="p-2 font-medium">Bonds HY</td><td className="p-2">Index average coupon</td><td className="p-2 text-right">6.85%</td><td className="p-2 text-slate-600">ICE BofA US High Yield Index (index characteristics on the SPDR Portfolio High Yield Bond ETF page, 17 Dec 2026)</td></tr>
+              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds EM</td><td className="p-2">Index average coupon</td><td className="p-2 text-right">5.63%</td><td className="p-2 text-slate-600">J.P. Morgan EMBI Global Diversified Core Index (iShares J.P. Morgan USD Emerging Markets Bond ETF, 16 Dec 2026)</td></tr>
+              <tr className="border-b"><td className="p-2 font-medium">Bonds Inflation Linked (USD)</td><td className="p-2">Index average real coupon</td><td className="p-2 text-right">1.40%</td><td className="p-2 text-slate-600">Bloomberg 1-10 Year U.S. Government Inflation-Linked Bond Index (index characteristics on the SPDR Bloomberg 1-10 Year TIPS ETF page, 17 Dec 2026)</td></tr>
+              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Inflation Linked (EUR)</td><td className="p-2">Index average real coupon</td><td className="p-2 text-right">1.02%</td><td className="p-2 text-slate-600">Bloomberg Euro Government Inflation-Linked Bond Index (iShares € Inflation Linked Govt Bond UCITS ETF, 16 Dec 2026)</td></tr>
+              <tr className="border-b"><td className="p-2 font-medium">Equity US / Europe / Japan / EM</td><td className="p-2">Dividend yield</td><td className="p-2 text-right">1.10% / 2.80% / 1.90% / 2.20%</td><td className="p-2 text-slate-600">The Dividend Yield input of the equity model (the same value is used by both equity models)</td></tr>
+              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Absolute Return</td><td className="p-2">None</td><td className="p-2 text-right">0.00%</td><td className="p-2 text-slate-600">Hedge funds are assumed to reinvest their returns rather than distribute them</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <Card className="bg-slate-50">
+          <CardContent className="pt-4">
+            <h4 className="font-semibold mb-2">How to read it</h4>
+            <ul className="text-sm text-slate-600 list-disc pl-5 space-y-1">
+              <li>
+                <strong>Income can be higher than the nominal return.</strong> The capital return is then negative.
+                High yield pays a 6.85% coupon but is expected to lose about 2% a year to defaults, and bonds priced
+                above par (Swiss government bonds: 0.99% coupon against a 0.40% yield) give the difference back as
+                they pull to par.
+              </li>
+              <li>
+                <strong>Income is not converted into the base currency.</strong> The FX adjustment on foreign assets
+                is treated as capital return, so the income of an asset is the same in every base currency.
+              </li>
+              <li>
+                <strong>Inflation-linked bonds</strong> count only the real coupon. The inflation uplift accrues to
+                principal and is part of the capital return.
+              </li>
+              <li>
+                <strong>Equities</strong> count cash dividends only. Buybacks (Grinold-Kroner model), growth and
+                valuation changes are capital return.
+              </li>
+              <li>
+                The bond coupons are editable under Bonds in the input panel (<em>Avg Coupon</em>). The defaults were
+                read from the pages of index-tracking funds in December 2026.
+              </li>
+            </ul>
+          </CardContent>
+        </Card>
+      </section>
+
       {/* Default Assumptions */}
       <section id="default-assumptions" className="mb-12 scroll-mt-24">
         <h2 className="text-2xl font-bold text-slate-800 border-b-2 border-slate-800 pb-2 mb-4 flex items-center gap-2">
@@ -944,6 +1019,7 @@ export default function MethodologyPage() {
                       <tr className="border-b"><td className="p-2 font-medium">Default Rate</td><td className="p-2 text-right">--</td><td className="p-2 text-right">3.40%</td><td className="p-2 text-right">3.40%</td></tr>
                       <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Recovery Rate</td><td className="p-2 text-right">--</td><td className="p-2 text-right">40.0%</td><td className="p-2 text-right">55.0%</td></tr>
                       <tr className="border-b"><td className="p-2 font-medium">Annual Credit Loss</td><td className="p-2 text-right">0.00%</td><td className="p-2 text-right">2.04%</td><td className="p-2 text-right">1.53%</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Avg Coupon <span className="font-normal text-slate-500">(Income Return only)</span></td><td className="p-2 text-right">3.32% / 2.39% / 0.99%</td><td className="p-2 text-right">6.85%</td><td className="p-2 text-right">5.63%</td></tr>
                     </tbody>
                   </table>
                 </div>
@@ -973,7 +1049,8 @@ export default function MethodologyPage() {
                       <strong>Bonds Inflation Linked:</strong> Defaults are regime-specific. In USD base mode, the model uses
                       US TIPS assumptions; in EUR base mode, it uses EUR inflation-linked sovereign assumptions.
                       Inputs include current real yield, duration, real term premium, inflation beta, index lag drag,
-                      and liquidity/technical adjustment. <strong>Not offered in CHF base:</strong> Switzerland has no
+                      and liquidity/technical adjustment, plus the average real coupon (1.40% USD / 1.02% EUR) that
+                      sets the Income Return. <strong>Not offered in CHF base:</strong> Switzerland has no
                       domestic inflation-linked government bond market, so CHF results contain 9 asset classes.
                     </p>
                   </CardContent>
@@ -1128,6 +1205,7 @@ export default function MethodologyPage() {
                       <tr className="border-b bg-slate-50"><td className="p-2 font-medium">CAEY reversion period</td><td className="p-2 text-right">20 years</td><td className="p-2 text-slate-600">Equity (RA) valuation: time for CAEY to revert fully to fair value</td></tr>
                       <tr className="border-b"><td className="p-2 font-medium">Factor premium haircut</td><td className="p-2 text-right">50%</td><td className="p-2 text-slate-600">Absolute Return: expected Size, Value, Profitability, Investment and Momentum premia are half their historical level (see the Absolute Return tab)</td></tr>
                       <tr className="border-b bg-slate-50"><td className="p-2 font-medium">FX carry / PPP weights</td><td className="p-2 text-right">30% / 70%</td><td className="p-2 text-slate-600">FX adjustment: 30% × T-Bill differential + 70% × inflation differential</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Absolute Return distribution yield</td><td className="p-2 text-right">0%</td><td className="p-2 text-slate-600">Income Return: hedge funds are assumed to reinvest their returns rather than distribute them</td></tr>
                     </tbody>
                   </table>
                 </div>

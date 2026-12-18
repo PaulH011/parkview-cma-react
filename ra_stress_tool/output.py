@@ -28,6 +28,10 @@ class AssetClassResult:
     components: Dict[str, float]
     inputs_used: Dict[str, Dict[str, Any]]
     macro_dependencies: Dict[str, MacroDependency] = field(default_factory=dict)
+    # Part of the nominal return expected to be paid out as cash income
+    # (coupons, dividends, cash interest). Already included in the nominal
+    # return, not additional to it.
+    income_return: float = 0.0
 
 
 @dataclass
@@ -73,14 +77,15 @@ def format_results_table(results: CMEResults, show_components: bool = True) -> s
     lines.append("")
 
     # Header
-    lines.append(f"{'Asset Class':<25} {'Nominal':<12} {'Real':<12}")
-    lines.append("-" * 50)
+    lines.append(f"{'Asset Class':<25} {'Nominal':<12} {'Real':<12} {'Income':<12}")
+    lines.append("-" * 62)
 
     # Asset class results
     for name, result in results.results.items():
         nominal = format_percentage(result.expected_return_nominal)
         real = format_percentage(result.expected_return_real)
-        lines.append(f"{result.asset_class:<25} {nominal:<12} {real:<12}")
+        income = format_percentage(result.income_return)
+        lines.append(f"{result.asset_class:<25} {nominal:<12} {real:<12} {income:<12}")
 
         if show_components and result.components:
             for comp_name, comp_value in result.components.items():
@@ -213,6 +218,7 @@ def results_to_dict(results: CMEResults) -> Dict[str, Any]:
                 'asset_class': r.asset_class,
                 'expected_return_nominal': r.expected_return_nominal,
                 'expected_return_real': r.expected_return_real,
+                'income_return': r.income_return,
                 'components': r.components,
                 'inputs_used': r.inputs_used,
                 'macro_dependencies': {

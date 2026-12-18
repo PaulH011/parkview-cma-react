@@ -76,6 +76,7 @@ async def calculate_full(request: CalculateRequest):
                 key: AssetResult(
                     expected_return_nominal=r.expected_return_nominal,
                     expected_return_real=r.expected_return_real,
+                    income_return=r.income_return,
                     components=r.components,
                     inputs_used=r.inputs_used,
                     macro_dependencies=convert_macro_deps(r.macro_dependencies)
@@ -187,6 +188,7 @@ async def compare_scenarios(scenarios: list[CalculateRequest]):
                     key: {
                         "expected_return_nominal": r.expected_return_nominal,
                         "expected_return_real": r.expected_return_real,
+                        "income_return": r.income_return,
                     }
                     for key, r in calc_results.results.items()
                 }

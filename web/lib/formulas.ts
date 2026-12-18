@@ -1268,6 +1268,95 @@ export const FX_COMPONENT: FormulaComponent = {
   color: '#8b5cf6',
 };
 
+// ---------------------------------------------------------------------------
+// Income return
+// ---------------------------------------------------------------------------
+// The part of the nominal return expected to be paid out as cash. It is a
+// view of the return (income vs capital), not an extra building block.
+
+const INCOME_COLOR = '#0ea5e9';
+
+const BOND_INCOME: FormulaComponent = {
+  key: 'income_return',
+  name: 'Income Return',
+  formula: ['Income Return = Avg Coupon'],
+  description: (ctx) =>
+    ctx.assetKey === 'inflation_linked'
+      ? 'Cash coupons paid by the index, taken as its weighted average (real) coupon. The inflation uplift accrues to principal and is not counted as income.'
+      : 'Cash coupons paid by the index, taken as its weighted average coupon rate.',
+  terms: [
+    {
+      label: 'Avg Coupon',
+      kind: 'input',
+      format: 'pct',
+      from: 'income_coupon_rate',
+      target: bondField('coupon_rate'),
+    },
+  ],
+  color: INCOME_COLOR,
+};
+
+const EQUITY_INCOME: FormulaComponent = {
+  key: 'income_return',
+  name: 'Income Return',
+  formula: ['Income Return = Dividend Yield'],
+  description: 'Cash dividends. Buybacks, growth and valuation changes are capital return, not income.',
+  terms: [
+    {
+      label: 'Dividend Yield',
+      kind: 'input',
+      format: 'pct',
+      from: 'dividend_dividend_yield',
+      target: equityField('dividend_yield'),
+    },
+  ],
+  color: INCOME_COLOR,
+};
+
+const LIQUIDITY_INCOME: FormulaComponent = {
+  key: 'income_return',
+  name: 'Income Return',
+  formula: ['Income Return = E[T-Bill]'],
+  description: 'Cash earns its whole return as interest.',
+  terms: [
+    {
+      label: 'E[T-Bill]',
+      kind: 'input',
+      format: 'pct',
+      from: 'tbill_forecast',
+      target: macroField(baseRegion, 'tbill_forecast'),
+      macroDep: 'tbill',
+    },
+  ],
+  color: INCOME_COLOR,
+};
+
+const ABSOLUTE_RETURN_INCOME: FormulaComponent = {
+  key: 'income_return',
+  name: 'Income Return',
+  formula: ['Income Return = Distribution Yield'],
+  description: 'Absolute return funds usually accumulate rather than distribute, so no income is assumed.',
+  terms: [
+    {
+      label: 'Distribution Yield',
+      kind: 'default',
+      format: 'pct',
+      value: () => 0,
+      note: 'Absolute return strategies are assumed to reinvest their returns rather than pay them out.',
+      methodology: 'constants',
+    },
+  ],
+  color: INCOME_COLOR,
+};
+
+/** How the Income Return of an asset class is derived */
+export function getIncomeComponent(assetKey: AssetClass): FormulaComponent {
+  if (assetKey === 'liquidity') return LIQUIDITY_INCOME;
+  if (assetKey === 'absolute_return') return ABSOLUTE_RETURN_INCOME;
+  if (assetKey.startsWith('equity_')) return EQUITY_INCOME;
+  return BOND_INCOME;
+}
+
 /**
  * Get the correct formula definitions based on equity model type.
  * Non-equity formulas are always from the RA set.

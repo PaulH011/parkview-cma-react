@@ -193,6 +193,9 @@ class CMEEngine:
             components=new_components,
             inputs_used=new_inputs,
             macro_dependencies=result.macro_dependencies,
+            # An income yield is a share of market value, so it is the same
+            # in any base currency: no FX adjustment.
+            income_return=result.income_return,
         )
 
     def compute_fx_forecasts(self) -> Dict[str, Dict[str, float]]:
@@ -456,6 +459,8 @@ class CMEEngine:
             },
             inputs_used=inputs_used,
             macro_dependencies=macro_deps,
+            # Cash earns its whole return as interest
+            income_return=nominal_return,
         )
 
     def compute_bonds_global_return(self) -> AssetClassResult:
@@ -494,6 +499,8 @@ class CMEEngine:
             include_gdp_cap=False,
         )
 
+        income_return, income_inputs = self._coupon_income(self.gov_bond_model.get_inputs())
+
         return AssetClassResult(
             asset_class=self.ASSET_NAMES[AssetClass.BONDS_GLOBAL],
             expected_return_nominal=forecast.expected_return_nominal,
@@ -504,8 +511,9 @@ class CMEEngine:
                 'valuation': forecast.valuation_return,
                 'credit_loss': forecast.credit_loss,
             },
-            inputs_used=self._extract_bond_inputs(forecast),
+            inputs_used={**self._extract_bond_inputs(forecast), **income_inputs},
             macro_dependencies=macro_deps,
+            income_return=income_return,
         )
 
     def compute_bonds_hy_return(self) -> AssetClassResult:
@@ -537,6 +545,8 @@ class CMEEngine:
             include_gdp_cap=False,
         )
 
+        income_return, income_inputs = self._coupon_income(self.hy_bond_model.get_inputs())
+
         return AssetClassResult(
             asset_class=self.ASSET_NAMES[AssetClass.BONDS_HY],
             expected_return_nominal=forecast.expected_return_nominal,
@@ -547,8 +557,9 @@ class CMEEngine:
                 'valuation': forecast.valuation_return,
                 'credit_loss': forecast.credit_loss,
             },
-            inputs_used=self._extract_bond_inputs(forecast),
+            inputs_used={**self._extract_bond_inputs(forecast), **income_inputs},
             macro_dependencies=macro_deps,
+            income_return=income_return,
         )
 
     def compute_bonds_em_return(self) -> AssetClassResult:
@@ -590,6 +601,8 @@ class CMEEngine:
             include_gdp_cap=False,
         )
 
+        income_return, income_inputs = self._coupon_income(self.em_bond_model.get_inputs())
+
         return AssetClassResult(
             asset_class=self.ASSET_NAMES[AssetClass.BONDS_EM],
             expected_return_nominal=forecast.expected_return_nominal,
@@ -600,8 +613,9 @@ class CMEEngine:
                 'valuation': forecast.valuation_return,
                 'credit_loss': forecast.credit_loss,
             },
-            inputs_used=self._extract_bond_inputs(forecast),
+            inputs_used={**self._extract_bond_inputs(forecast), **income_inputs},
             macro_dependencies=macro_deps,
+            income_return=income_return,
         )
 
     def _get_inflation_linked_regime_inputs(self, regime: str) -> Dict[str, Any]:
@@ -671,6 +685,9 @@ class CMEEngine:
             include_gdp_cap=False,
         )
 
+        # Linkers pay a (real) coupon in cash; the inflation uplift accrues to principal
+        income_return, income_inputs = self._coupon_income(regime_inputs)
+
         return AssetClassResult(
             asset_class=self.ASSET_NAMES[AssetClass.INFLATION_LINKED],
             expected_return_nominal=forecast.expected_return_nominal,
@@ -684,8 +701,9 @@ class CMEEngine:
                 'liquidity_technical': forecast.components['real']['liquidity_technical'],
                 'credit_loss': 0.0,
             },
-            inputs_used=self._extract_bond_inputs(forecast),
+            inputs_used={**self._extract_bond_inputs(forecast), **income_inputs},
             macro_dependencies=macro_deps,
+            income_return=income_return,
         )
 
     # Map equity region to macro region
@@ -748,6 +766,8 @@ class CMEEngine:
             },
             inputs_used=self._extract_equity_inputs(forecast),
             macro_dependencies=macro_deps,
+            # Equity income is the dividend yield
+            income_return=forecast.dividend_yield,
         )
 
     def _compute_equity_return_gk(self, region: EquityRegion) -> AssetClassResult:
@@ -817,6 +837,8 @@ class CMEEngine:
             },
             inputs_used=self._extract_equity_inputs(forecast),
             macro_dependencies=macro_deps,
+            # Equity income is the dividend yield; buybacks are not paid out as income
+            income_return=forecast.dividend_yield,
         )
 
     def compute_absolute_return(self) -> AssetClassResult:
@@ -896,6 +918,8 @@ class CMEEngine:
             },
             inputs_used=inputs_used,
             macro_dependencies=macro_deps,
+            # Absolute return funds accumulate: no distributed income is assumed
+            income_return=0.0,
         )
 
     def compute_all_returns(self, scenario_name: str = "Base Case") -> CMEResults:
@@ -980,6 +1004,20 @@ class CMEEngine:
             base_currency=self.base_currency.value,
             fx_forecasts=fx_forecasts,
         )
+
+    @staticmethod
+    def _coupon_income(inputs: Dict[str, Any]):
+        """
+        Income return of a bond index: its average coupon rate.
+
+        Returns the income return and the input-tracking entry for it.
+        """
+        coupon = inputs.get('coupon_rate')
+        if coupon is None:
+            return 0.0, {}
+        return coupon.value, {
+            'income_coupon_rate': {'value': coupon.value, 'source': coupon.source.value},
+        }
 
     def _extract_bond_inputs(self, forecast) -> Dict[str, Dict[str, Any]]:
         """Extract input tracking from bond forecast."""

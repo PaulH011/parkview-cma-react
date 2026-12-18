@@ -449,6 +449,15 @@
     "lookup_hint": "Average US high yield bond recovery rate",
     "source_url": "https://fred.stlouisfed.org/series/DRSFRMACBS"
   },
+  "bonds.hy.coupon_rate": {
+    "display_name": "High Yield Average Coupon",
+    "category": "Bonds",
+    "subcategory": "High Yield",
+    "unit": "%",
+    "source_description": "Weighted average coupon of the ICE BofA US High Yield Index, as published under Index Characteristics on the SPDR Portfolio High Yield Bond ETF (SPHY) page. Drives the Income Return column only.",
+    "lookup_hint": "ICE BofA US High Yield Index average coupon",
+    "source_url": "https://www.ssga.com/us/en/intermediary/etfs/spdr-portfolio-high-yield-bond-etf-sphy"
+  },
   "bonds.em.current_yield": {
     "display_name": "EM Bonds Current Yield",
     "category": "Bonds",
@@ -502,6 +511,15 @@
     "source_description": "Historical EM sovereign recovery rate. Moody's data, typically ~50-60%.",
     "lookup_hint": "EM sovereign bond recovery rate",
     "source_url": "https://fred.stlouisfed.org/series/DRSFRMACBS"
+  },
+  "bonds.em.coupon_rate": {
+    "display_name": "EM Bonds Average Coupon",
+    "category": "Bonds",
+    "subcategory": "EM Bonds",
+    "unit": "%",
+    "source_description": "Weighted average coupon of the J.P. Morgan EMBI Global Diversified Core Index, as published on the iShares J.P. Morgan USD Emerging Markets Bond ETF (EMB) page. Drives the Income Return column only.",
+    "lookup_hint": "J.P. Morgan EMBI Global Diversified weighted average coupon",
+    "source_url": "https://www.ishares.com/us/products/239572/ishares-jp-morgan-usd-emerging-markets-bond-etf"
   },
   "equity.us.dividend_yield": {
     "display_name": "US Equity Dividend Yield",

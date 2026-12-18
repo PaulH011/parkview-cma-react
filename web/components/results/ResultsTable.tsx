@@ -68,6 +68,20 @@ export function ResultsTable({ results, baseResults, isLoading }: ResultsTablePr
                 </HoverCardContent>
               </HoverCard>
             </TableHead>
+            <TableHead className="text-right">
+              <HoverCard openDelay={200}>
+                <HoverCardTrigger asChild>
+                  <span className="cursor-help border-b border-dotted border-slate-400 inline-flex items-center gap-1">
+                    Income Return
+                    <Info className="h-3 w-3 text-slate-400" />
+                  </span>
+                </HoverCardTrigger>
+                <HoverCardContent className="text-xs w-64 font-normal text-left space-y-1">
+                  <p>The part of the nominal return expected to be paid out as cash: the dividend yield for equities, the index average coupon for bonds and the T-Bill rate for liquidity.</p>
+                  <p className="text-slate-500">It is included in the nominal return, not added to it.</p>
+                </HoverCardContent>
+              </HoverCard>
+            </TableHead>
             <TableHead className="text-right">Volatility</TableHead>
             <TableHead className="text-right">vs Default</TableHead>
           </TableRow>
@@ -81,6 +95,8 @@ export function ResultsTable({ results, baseResults, isLoading }: ResultsTablePr
 
           const nominalPct = result.expected_return_nominal * 100;
           const realPct = result.expected_return_real * 100;
+          // Absent when the API predates the income return field
+          const incomePct = result.income_return === undefined ? null : result.income_return * 100;
           const volatilityPct = asset.volatility * 100;
           const isExpanded = expandedAsset === asset.key;
 
@@ -115,6 +131,9 @@ export function ResultsTable({ results, baseResults, isLoading }: ResultsTablePr
                 <TableCell className="text-right text-slate-600">
                   {realPct.toFixed(2)}%
                 </TableCell>
+                <TableCell className="text-right text-slate-600">
+                  {incomePct === null ? <span className="text-slate-400">—</span> : `${incomePct.toFixed(2)}%`}
+                </TableCell>
                 <TableCell className="text-right text-slate-500">
                   {volatilityPct.toFixed(1)}%
                 </TableCell>
@@ -135,7 +154,7 @@ export function ResultsTable({ results, baseResults, isLoading }: ResultsTablePr
               {/* Inline breakdown row */}
               {isExpanded && (
                 <tr>
-                  <td colSpan={5} className="p-0 border-b border-slate-200">
+                  <td colSpan={6} className="p-0 border-b border-slate-200">
                     <AssetBreakdown
                       assetKey={asset.key}
                       result={result}

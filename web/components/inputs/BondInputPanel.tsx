@@ -18,6 +18,45 @@ const BOND_TYPES: { key: BondType; label: string; description: string }[] = [
   { key: 'inflation_linked', label: 'Bonds Inflation Linked', description: 'USD TIPS or EUR inflation-linked sovereigns (by base currency)' },
 ];
 
+/** Index average coupon: feeds the Income Return column, not the expected return */
+function CouponField({
+  value,
+  defaultValue,
+  dataField,
+  onChange,
+}: {
+  value: number | undefined;
+  defaultValue: number | undefined;
+  dataField: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Label className="text-xs flex items-center gap-1">
+        Avg Coupon (%)
+        <HoverCard openDelay={200}>
+          <HoverCardTrigger asChild>
+            <Info className="h-3 w-3 text-slate-400 cursor-help" />
+          </HoverCardTrigger>
+          <HoverCardContent className="text-xs w-64">
+            <p>Weighted average coupon of the index. It sets the <strong>Income Return</strong> column.</p>
+            <p className="mt-1 text-slate-500">It does not change the expected return.</p>
+          </HoverCardContent>
+        </HoverCard>
+      </Label>
+      <Input
+        type="number"
+        step="0.1"
+        value={value ?? defaultValue ?? ''}
+        data-field={dataField}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-8 text-sm"
+      />
+      <p className="text-xs text-slate-400">Default: {defaultValue}%</p>
+    </div>
+  );
+}
+
 function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | 'inflation_linked'> }) {
   const { bonds, setBondValue, advancedMode } = useInputStore();
   const inputs = bonds[bondType];
@@ -94,6 +133,15 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
             </div>
           </div>
         )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <CouponField
+            value={inputs.coupon_rate}
+            defaultValue={defaults.coupon_rate}
+            dataField={`bonds.${bondType}.coupon_rate`}
+            onChange={(value) => handleChange('coupon_rate', value)}
+          />
+        </div>
       </div>
 
       {/* Advanced Building Blocks */}
@@ -227,6 +275,12 @@ function BondGlobalInputs() {
             />
             <p className="text-xs text-slate-400">Default: {defaults.duration} yrs</p>
           </div>
+          <CouponField
+            value={inputs.coupon_rate}
+            defaultValue={defaults.coupon_rate}
+            dataField="bonds.global.coupon_rate"
+            onChange={(value) => handleChange('coupon_rate', value)}
+          />
         </div>
       </div>
 
@@ -324,6 +378,12 @@ function InflationLinkedInputs() {
             />
             <p className="text-xs text-slate-400">Default: {defaults.duration} yrs</p>
           </div>
+          <CouponField
+            value={inputs.coupon_rate}
+            defaultValue={defaults.coupon_rate}
+            dataField="bonds.inflation_linked.coupon_rate"
+            onChange={(value) => handleChange('coupon_rate', value)}
+          />
         </div>
       </div>
 
