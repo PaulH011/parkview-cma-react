@@ -1,6 +1,8 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { toast } from 'sonner';
 import {
   BarChart,
   Bar,
@@ -11,9 +13,15 @@ import {
   LabelList,
   ReferenceLine,
 } from 'recharts';
+import { ArrowUpRight, Calculator, ExternalLink, Lock, Pencil } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { ASSET_FORMULAS, getAssetFormulas, INPUT_DISPLAY_NAMES } from '@/lib/formulas';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { FX_COMPONENT, getAssetFormulas, resolveComponent } from '@/lib/formulas';
+import type { BreakdownContext, FormulaTerm } from '@/lib/formulas';
+import { cn } from '@/lib/utils';
 import { useInputStore } from '@/stores/inputStore';
+import { useNavStore } from '@/stores/navStore';
 import type { AssetClass, AssetResult, MacroDependency } from '@/lib/types';
 
 interface AssetBreakdownProps {
@@ -92,71 +100,156 @@ function WaterfallChart({ components }: { components: { name: string; value: num
   );
 }
 
-// Known key aliases where the backend key doesn't match the suffix pattern
-const KEY_ALIASES: Record<string, string[]> = {
-  credit_spread: ['credit_spread_current_spread'],
-  fair_credit_spread: ['credit_spread_fair_spread'],
-  us_tbill_forecast: ['yield_tbill_forecast', 'tbill_forecast'],
-  duration: ['roll_duration', 'valuation_duration'],
-  term_premium: ['roll_term_premium', 'yield_current_term_premium'],
-  current_term_premium: ['yield_current_term_premium'],
-  fair_term_premium: ['yield_fair_term_premium'],
-  beta_market: ['factor_market'],
-  beta_size: ['factor_size'],
-  beta_value: ['factor_value'],
-  beta_profitability: ['factor_profitability'],
-  beta_investment: ['factor_investment'],
-  beta_momentum: ['factor_momentum'],
-  fx_carry_component: ['fx_carry'],
-  fx_ppp_component: ['fx_ppp'],
-};
+const CHIP_BASE =
+  'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-colors';
+const CHIP_INTERACTIVE =
+  'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400';
 
-// Find input data from inputsUsed - handles prefixed keys from API
-// API returns keys like "dividend_dividend_yield" but we look for "dividend_yield"
-function findInputData(
-  inputKey: string,
-  inputsUsed: Record<string, { value: any; source: string }>
-): { value: any; source: string } | undefined {
-  // Direct match
-  if (inputsUsed[inputKey]) {
-    return inputsUsed[inputKey];
+function chipTone(term: FormulaTerm): string {
+  if (term.status === 'override') {
+    return 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100';
   }
-
-  // Check explicit aliases
-  const aliases = KEY_ALIASES[inputKey];
-  if (aliases) {
-    for (const alias of aliases) {
-      if (inputsUsed[alias]) {
-        return inputsUsed[alias];
-      }
-    }
+  if (term.status === 'affected') {
+    return 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100';
   }
-
-  // Look for prefixed key (e.g., "dividend_dividend_yield" for "dividend_yield")
-  for (const [key, data] of Object.entries(inputsUsed)) {
-    if (key.endsWith(`_${inputKey}`) || key === inputKey) {
-      return data;
-    }
+  if (term.kind === 'input') {
+    return 'bg-white text-slate-700 border-slate-300 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700';
   }
-
-  return undefined;
+  if (term.kind === 'default') {
+    return 'bg-slate-100 text-slate-600 border-dashed border-slate-300 hover:bg-slate-200';
+  }
+  return 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200';
 }
 
-// Component detail row
+// Opens the left-panel tab holding a term's input and focuses the field
+function useGoToField() {
+  const focusField = useNavStore((state) => state.focusField);
+
+  return (term: FormulaTerm) => {
+    if (!term.target) return;
+    const enabledAdvanced = focusField(term.target);
+    if (enabledAdvanced) {
+      toast.info(`Advanced Mode switched on to show ${term.label}`);
+    }
+  };
+}
+
+/**
+ * One formula term with its value.
+ *  - input:      click jumps to the field in the left-hand panel
+ *  - default:    click explains it is a fixed model default, with a link to the methodology
+ *  - calculated: click explains how the model derives it
+ */
+function TermChip({ term }: { term: FormulaTerm }) {
+  const goToField = useGoToField();
+  const [open, setOpen] = useState(false);
+  // Set while jumping to a field, so the closing popover does not pull focus back
+  const navigating = useRef(false);
+
+  const body = (
+    <>
+      <span>{term.label}:</span>
+      <span className="font-semibold tabular-nums">{term.value}</span>
+      {term.status === 'override' && <span className="text-blue-500">*</span>}
+    </>
+  );
+
+  if (term.kind === 'input') {
+    if (!term.target) {
+      return <span className={cn(CHIP_BASE, chipTone(term))}>{body}</span>;
+    }
+    return (
+      <button
+        type="button"
+        onClick={() => goToField(term)}
+        title={`Edit in ${term.targetLabel}`}
+        aria-label={`${term.label}: ${term.value}. Edit in ${term.targetLabel}`}
+        className={cn(CHIP_BASE, CHIP_INTERACTIVE, chipTone(term))}
+      >
+        {body}
+        <Pencil className="h-3 w-3 opacity-60" aria-hidden />
+      </button>
+    );
+  }
+
+  const isDefault = term.kind === 'default';
+  const Icon = isDefault ? Lock : Calculator;
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          title={isDefault ? 'Model default: click for details' : 'Calculated value: click for details'}
+          className={cn(CHIP_BASE, CHIP_INTERACTIVE, chipTone(term))}
+        >
+          {body}
+          <Icon className="h-3 w-3 opacity-60" aria-hidden />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        className="w-72 space-y-2 p-3 text-xs"
+        onCloseAutoFocus={(event) => {
+          if (navigating.current) {
+            event.preventDefault();
+            navigating.current = false;
+          }
+        }}
+      >
+        <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-800">
+          <Icon className="h-3.5 w-3.5" aria-hidden />
+          {isDefault ? 'Model default' : 'Calculated value'}
+        </p>
+        <p className="text-slate-600">
+          <span className="font-medium text-slate-800">
+            {term.label} ({term.value})
+          </span>{' '}
+          {isDefault
+            ? 'is a fixed model default. It cannot be changed from the input panel.'
+            : 'is calculated by the model from the other terms rather than entered directly.'}
+        </p>
+        {term.note && <p className="text-slate-500">{term.note}</p>}
+        {isDefault && term.methodologyHref && (
+          <Button asChild size="sm" variant="outline" className="w-full">
+            <Link href={term.methodologyHref} target="_blank" rel="noopener noreferrer">
+              View defaults in methodology
+              <ExternalLink aria-hidden />
+            </Link>
+          </Button>
+        )}
+        {!isDefault && term.target && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="w-full"
+            onClick={() => {
+              navigating.current = true;
+              setOpen(false);
+              goToField(term);
+            }}
+          >
+            Go to {term.targetLabel}
+            <ArrowUpRight aria-hidden />
+          </Button>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+// Component detail card: value, formula, and every formula term with its value
 function ComponentDetail({
   name,
   formula,
   description,
   value,
-  inputs,
-  inputsUsed,
+  terms,
 }: {
   name: string;
-  formula: string;
+  formula: string[];
   description: string;
   value: number;
-  inputs: string[];
-  inputsUsed: Record<string, { value: any; source: string }>;
+  terms: FormulaTerm[];
 }) {
   return (
     <div className="bg-slate-50 rounded-lg p-3 space-y-2">
@@ -167,40 +260,24 @@ function ComponentDetail({
         </span>
       </div>
 
-      <p className="text-sm text-slate-600 font-mono bg-white px-2 py-1 rounded border">
-        {formula}
-      </p>
+      <div className="font-mono bg-white px-2 py-1.5 rounded border space-y-1">
+        {formula.map((line, index) => (
+          <p
+            key={line}
+            className={index === 0 ? 'text-sm text-slate-700' : 'text-xs text-slate-500'}
+          >
+            {line}
+          </p>
+        ))}
+      </div>
 
       <p className="text-xs text-slate-500">{description}</p>
 
-      {name === 'FX Return' && (
-        <p className="text-xs text-slate-500 italic">
-          Reflects expected currency movement from inflation and rate differentials between regions.
-        </p>
-      )}
-
-      {inputs.length > 0 && (
+      {terms.length > 0 && (
         <div className="flex flex-wrap gap-2 mt-2">
-          {inputs.map((inputKey) => {
-            const inputData = findInputData(inputKey, inputsUsed);
-            const displayName = INPUT_DISPLAY_NAMES[inputKey] || inputKey;
-            const isOverridden = inputData?.source === 'override';
-
-            return (
-              <Badge
-                key={inputKey}
-                variant="outline"
-                className={`text-xs ${
-                  isOverridden
-                    ? 'bg-blue-50 text-blue-700 border-blue-200'
-                    : 'bg-slate-100 text-slate-600'
-                }`}
-              >
-                {displayName}: {formatInputValue(inputData?.value)}
-                {isOverridden && <span className="ml-1 text-blue-500">*</span>}
-              </Badge>
-            );
-          })}
+          {terms.map((term) => (
+            <TermChip key={term.id} term={term} />
+          ))}
         </div>
       )}
     </div>
@@ -307,45 +384,41 @@ function MacroDependencies({
 }
 
 export function AssetBreakdown({ assetKey, result, isOpen }: AssetBreakdownProps) {
-  const { equityModelType } = useInputStore();
+  const equityModelType = useInputStore((state) => state.equityModelType);
+  const baseCurrency = useInputStore((state) => state.baseCurrency);
   const formulas = getAssetFormulas(equityModelType);
   const formula = formulas[assetKey];
+
+  // Currency adjustment for assets not denominated in the base currency
+  const fxReturn = result.components?.['fx_return'];
+  const hasFx = fxReturn !== undefined && Math.abs(fxReturn) > 0.0001;
 
   // Build component data with actual values from result
   const componentData = useMemo(() => {
     if (!formula || !result.components) return [];
 
-    const data = formula.components.map((comp) => {
+    const context: BreakdownContext = {
+      assetKey,
+      baseCurrency,
+      inputs: result.inputs_used || {},
+      macroDeps: result.macro_dependencies || {},
+    };
+
+    const components = hasFx ? [...formula.components, FX_COMPONENT] : formula.components;
+
+    return components.map((comp) => {
       const rawValue = result.components[comp.key] || 0;
       // Negate subtracted components (e.g., credit_loss is returned as positive but subtracted in the formula)
-      const chartValue = comp.subtract ? -Math.abs(rawValue) : rawValue;
+      const value = comp.subtract ? -Math.abs(rawValue) : rawValue;
       return {
+        key: comp.key,
         name: comp.name,
-        value: chartValue,
+        value,
         color: comp.color,
-        formula: comp.formula,
-        description: comp.description,
-        inputs: comp.inputs,
-        rawValue, // Keep original for display in Component Breakdown
+        ...resolveComponent(comp, context),
       };
     });
-
-    // Append FX Return component if present (EUR base currency adjustments)
-    const fxReturn = result.components['fx_return'];
-    if (fxReturn !== undefined && Math.abs(fxReturn) > 0.0001) {
-      data.push({
-        name: 'FX Return',
-        value: fxReturn,
-        color: '#8b5cf6', // Purple for FX
-        formula: 'FX = 30% × (EUR T-Bill − Foreign T-Bill) + 70% × (EUR Infl − Foreign Infl)',
-        description: 'Currency adjustment using RA PPP-based methodology (EUR base)',
-        inputs: ['fx_carry_component', 'fx_ppp_component'],
-        rawValue: fxReturn,
-      });
-    }
-
-    return data;
-  }, [formula, result.components]);
+  }, [assetKey, baseCurrency, formula, hasFx, result]);
 
   if (!isOpen || !formula) return null;
 
@@ -356,6 +429,7 @@ export function AssetBreakdown({ assetKey, result, isOpen }: AssetBreakdownProps
         <h4 className="text-sm font-semibold text-slate-700 mb-1">Return Formula</h4>
         <p className="text-base font-mono text-slate-800 bg-white px-3 py-2 rounded-lg border border-slate-200 inline-block">
           {formula.mainFormula}
+          {hasFx && ' + FX Return'}
         </p>
         <p className="text-xs text-slate-500 mt-1">{formula.description}</p>
       </div>
@@ -368,17 +442,21 @@ export function AssetBreakdown({ assetKey, result, isOpen }: AssetBreakdownProps
 
       {/* Component Details */}
       <div className="space-y-3">
-        <h4 className="text-sm font-semibold text-slate-700">Component Breakdown</h4>
+        <div>
+          <h4 className="text-sm font-semibold text-slate-700">Component Breakdown</h4>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Every term in a formula is listed with its value. Click one to see where it comes from.
+          </p>
+        </div>
         <div className="grid gap-3 md:grid-cols-2">
           {componentData.map((comp) => (
             <ComponentDetail
-              key={comp.name}
+              key={comp.key}
               name={comp.name}
               formula={comp.formula}
               description={comp.description}
               value={comp.value}
-              inputs={comp.inputs}
-              inputsUsed={result.inputs_used || {}}
+              terms={comp.terms}
             />
           ))}
         </div>
@@ -387,19 +465,27 @@ export function AssetBreakdown({ assetKey, result, isOpen }: AssetBreakdownProps
       {/* Macro Dependencies */}
       <MacroDependencies dependencies={result.macro_dependencies || {}} />
 
-      {/* Override Legend */}
-      <div className="mt-4 pt-3 border-t border-slate-200 flex flex-wrap items-center gap-4 text-xs text-slate-500">
+      {/* Legend */}
+      <div className="mt-4 pt-3 border-t border-slate-200 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500">
+        <span className="flex items-center gap-1">
+          <Pencil className="h-3 w-3" aria-hidden />
+          Input: click to edit it in the left panel
+        </span>
+        <span className="flex items-center gap-1">
+          <Lock className="h-3 w-3" aria-hidden />
+          Model default: click for details
+        </span>
+        <span className="flex items-center gap-1">
+          <Calculator className="h-3 w-3" aria-hidden />
+          Calculated: click to see how
+        </span>
         <span className="flex items-center gap-1">
           <span className="w-2 h-2 rounded-full bg-blue-500" />
-          <span className="text-blue-600">*</span> = User override (asset input)
+          <span className="text-blue-600">*</span> = User override
         </span>
         <span className="flex items-center gap-1">
           <span className="w-2 h-2 rounded-full bg-amber-500" />
           Affected by macro override
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="w-2 h-2 rounded-full bg-slate-400" />
-          Default value
         </span>
       </div>
     </div>

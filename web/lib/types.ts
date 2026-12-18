@@ -126,6 +126,15 @@ export interface AllInputs {
   absolute_return: AbsoluteReturnInputs;
 }
 
+// Left-hand input panel navigation: which tab / sub-tab / field to open
+export type InputTab = 'macro' | 'bonds' | 'equity' | 'alt';
+
+export type FocusTarget =
+  | { tab: 'macro'; region: MacroRegion; field: string; advanced?: boolean }
+  | { tab: 'bonds'; bondType: BondType; field: string; advanced?: boolean }
+  | { tab: 'equity'; region: EquityRegion; field: string; advanced?: boolean }
+  | { tab: 'alt'; field: string; advanced?: boolean };
+
 // Macro dependency tracking
 export interface MacroDependency {
   macro_input: string;           // e.g., "us.inflation_forecast"
