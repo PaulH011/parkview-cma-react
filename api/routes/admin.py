@@ -245,10 +245,11 @@ Return ONLY valid JSON (no markdown, no code fences, no explanation) with the st
             # Loop to handle pause_turn
             response = None
             for _cont in range(3):
+                # No temperature: SDK 2.x (API version 2026-10-21) rejects
+                # sampling parameters, so the model samples with its defaults.
                 response = client.messages.create(
                     model="claude-haiku-4-5-20251001",
                     max_tokens=8000,
-                    temperature=0.1,
                     system=system_prompt,
                     messages=messages,
                     tools=[tool_def],
@@ -399,6 +400,8 @@ def _run_research_job(job_id: str, email: str, is_test: bool):
 
         ai_suggestions: Dict[str, Any] = {}
         failed_batches: List[str] = []
+        batch_errors: Dict[str, str] = {}
+        job["progress"].setdefault("batch_errors", {})
 
         job["progress"]["total_batches"] = len(batches)
 
@@ -421,9 +424,12 @@ def _run_research_job(job_id: str, email: str, is_test: bool):
                 job["progress"]["completed_batches"].append(label)
                 logger.info("Job %s: Batch %d (%s) succeeded: %d keys", job_id[:8], i + 1, label, len(batch_result))
             except Exception as batch_err:
-                logger.error("Job %s: Batch %d (%s) FAILED: %s", job_id[:8], i + 1, label, str(batch_err)[:200])
+                reason = f"{type(batch_err).__name__}: {str(batch_err)[:200]}"
+                logger.error("Job %s: Batch %d (%s) FAILED: %s", job_id[:8], i + 1, label, reason)
                 failed_batches.append(label)
+                batch_errors[label] = reason
                 job["progress"]["failed_batches"].append(label)
+                job["progress"]["batch_errors"][label] = reason
 
             # Wait between batches (skip after last)
             if i < len(batches) - 1:
@@ -435,7 +441,13 @@ def _run_research_job(job_id: str, email: str, is_test: bool):
 
         if not ai_suggestions:
             job["status"] = "failed"
-            job["error"] = f"All research batches failed: {', '.join(failed_batches)}"
+            # Show the underlying reason, not just the batch names
+            reasons = list(dict.fromkeys(batch_errors.values()))
+            if len(reasons) == 1:
+                detail = f" Error: {reasons[0]}"
+            else:
+                detail = " Errors: " + "; ".join(f"{label}: {msg}" for label, msg in list(batch_errors.items())[:3])
+            job["error"] = f"All research batches failed: {', '.join(failed_batches)}.{detail}"
             return
 
         # Build comparison payload
@@ -532,6 +544,7 @@ async def research_defaults(
             "current_label": "Starting...",
             "completed_batches": [],
             "failed_batches": [],
+            "batch_errors": {},
             "phase": "starting",
         },
         "result": None,
