@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -12,6 +12,19 @@ import {
 } from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
 import { ArrowLeft, BookOpen, Calculator, TrendingUp, Building2, BarChart3, Target, Table, Coins } from 'lucide-react';
+import {
+  useMethodologyData,
+  pct,
+  dec,
+  signedDec,
+  num,
+  fixed,
+  times,
+  sumLine,
+  engineValue,
+  engineReturn,
+} from '@/hooks/useMethodologyData';
+import type { MacroRegion, MacroInputs, EquityRegion } from '@/lib/types';
 
 // Tabs of the Default Assumptions section, addressable as ?defaults=<key>
 // (the dashboard's breakdown links here, e.g. ?defaults=constants#default-assumptions)
@@ -24,6 +37,40 @@ const DEFAULTS_TABS: Record<string, string> = {
   vol: 'vol-defaults',
 };
 
+// Regions and regimes in the order the tables show them
+const MACRO_REGIONS: [MacroRegion, string][] = [
+  ['us', 'US'],
+  ['eurozone', 'EZ'],
+  ['japan', 'JP'],
+  ['em', 'EM'],
+  ['switzerland', 'CH'],
+];
+const EQUITY_REGIONS: EquityRegion[] = ['us', 'europe', 'japan', 'em'];
+const EQUITY_NAMES: Record<EquityRegion, string> = { us: 'US', europe: 'Europe', japan: 'Japan', em: 'EM' };
+const GLOBAL_REGIMES = ['usd', 'eur', 'chf'] as const;
+
+const fmtDate = (iso: string) =>
+  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const neg = (v: number | undefined) => (v === undefined ? undefined : -v);
+const addAll = (vs: (number | undefined)[]) =>
+  vs.every((v) => v !== undefined) ? (vs as number[]).reduce((a, b) => a + b, 0) : undefined;
+
+/** Table rows of live values: a label and one cell per column */
+function ValueRows({ rows, stripe = 'bg-slate-50' }: { rows: [ReactNode, string[]][]; stripe?: string }) {
+  return (
+    <>
+      {rows.map(([label, cells], i) => (
+        <tr key={i} className={i % 2 ? `border-b ${stripe}` : 'border-b'}>
+          <td className="p-2 font-medium">{label}</td>
+          {cells.map((cell, j) => (
+            <td key={j} className="p-2 text-right">{cell}</td>
+          ))}
+        </tr>
+      ))}
+    </>
+  );
+}
+
 // The query string does not change while the page is open
 const subscribeToNothing = () => () => {};
 const getSearch = () => window.location.search;
@@ -35,6 +82,71 @@ export default function MethodologyPage() {
   const requestedTab = DEFAULTS_TABS[new URLSearchParams(search).get('defaults') ?? ''];
   const [selectedTab, setSelectedTab] = useState<string | null>(null);
   const defaultsTab = selectedTab ?? requestedTab ?? 'macro-defaults';
+
+  // Every default and worked example on this page is read from the API, so the page
+  // shows the values the calculator uses (built in, or saved by the quarterly refresh)
+  const live = useMethodologyData();
+  const { d, gk, usd, usdGK, eur, chf } = live;
+  const defaultsStatus =
+    live.state === 'loading'
+      ? 'Loading the defaults in use…'
+      : live.state === 'error'
+      ? 'Could not load the defaults from the API: figures show … until it answers.'
+      : live.updatedAt
+      ? `Defaults last updated ${fmtDate(live.updatedAt)} by the quarterly assumption refresh.`
+      : 'These are the built-in defaults: no quarterly refresh has been applied.';
+  const macroList = (field: keyof MacroInputs) =>
+    MACRO_REGIONS.map(([r, label]) => `${label}: ${pct(d?.macro[r]?.[field])}`).join(', ');
+  const macroCells = (field: keyof MacroInputs, f: (v: unknown) => string = (v) => pct(v)) =>
+    MACRO_REGIONS.map(([r]) => f(d?.macro[r]?.[field]));
+  type GlobalField = 'current_yield' | 'duration' | 'maturity' | 'fair_term_premium' | 'coupon_rate' | 'price';
+  const globalTriple = (field: GlobalField, f: (v: unknown) => string) =>
+    GLOBAL_REGIMES.map((g) => f(d?.bonds.global[g]?.[field])).join(' / ');
+  const equityCells = (f: (r: EquityRegion) => string) => EQUITY_REGIONS.map(f);
+  const runFor = { usd, eur, chf };
+
+  // Engine values for the worked examples (USD base, no user edits)
+  const gUsd = (k: string) => engineValue(usd, 'bonds_global', k);
+  const hy = (k: string) => engineValue(usd, 'bonds_hy', k);
+  const em = (k: string) => engineValue(usd, 'bonds_em', k);
+  const il = (k: string) => engineValue(usd, 'inflation_linked', k);
+  const ilReal = addAll([
+    il('real_real_yield_carry'),
+    il('real_real_roll_return'),
+    il('real_real_valuation_return'),
+    il('real_liquidity_technical'),
+  ]);
+  const ilVal = il('real_real_valuation_return');
+  const ilValuationText =
+    ilVal === undefined
+      ? ''
+      : ilVal >= 0
+      ? `The valuation term is a gain because today's real yield (${dec(il('real_current_real_yield'))}) sits above the expected real short rate (${dec(il('real_real_tbill_forecast'))}) plus the fair premium (${dec(il('real_fair_real_term_premium'))}). It shrinks if the T-Bill forecast is raised, the inflation forecast is lowered, or the fair real term premium is raised.`
+      : `The valuation term is a loss because today's real yield (${dec(il('real_current_real_yield'))}) sits below the expected real short rate (${dec(il('real_real_tbill_forecast'))}) plus the fair premium (${dec(il('real_fair_real_term_premium'))}). It shrinks if the T-Bill forecast is lowered, the inflation forecast is raised, or the fair real term premium is lowered.`;
+  const ilUsd = d?.bonds.inflation_linked.usd;
+  const ilEur = d?.bonds.inflation_linked.eur;
+  const caeyLine = (r: EquityRegion) => {
+    const e = d?.equity[r];
+    if (!e) return '…';
+    const gap = e.current_caey - e.fair_caey;
+    const verdict =
+      Math.abs(gap) < 0.05
+        ? 'at fair value (no headwind or tailwind)'
+        : Math.abs(gap) < 0.25
+        ? `close to fair value (a small ${gap < 0 ? 'headwind' : 'tailwind'})`
+        : gap < 0
+        ? 'a valuation headwind'
+        : 'a valuation tailwind';
+    return `${EQUITY_NAMES[r]}: current CAEY ${pct(e.current_caey)} vs fair ${pct(e.fair_caey)} (CAPE ~${(100 / e.current_caey).toFixed(0)}x moving toward ~${(100 / e.fair_caey).toFixed(0)}x): ${verdict}`;
+  };
+  const income = (run: typeof usd, asset: string) =>
+    `${dec(engineValue(run, asset, 'income_coupon_rate'))} ÷ ${num(
+      (engineValue(run, asset, 'income_price') ?? NaN) * 100
+    )} = ${dec(engineReturn(run, asset, 'income_return'))}`;
+  const tenYearFair = (g: (typeof GLOBAL_REGIMES)[number]) => {
+    const b = d?.bonds.global[g];
+    return b?.maturity ? pct((b.fair_term_premium * 10) / b.maturity) : '…';
+  };
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-5xl">
@@ -54,6 +166,9 @@ export default function MethodologyPage() {
         <p className="text-slate-600 mt-2">
           Complete documentation of the Parkview CMA calculation methodology. Understand how
           expected returns are calculated and what each input assumption means.
+        </p>
+        <p className="text-sm text-slate-500 mt-2">
+          Every default and worked example on this page shows the values the calculator uses now. {defaultsStatus}
         </p>
       </div>
 
@@ -145,7 +260,7 @@ export default function MethodologyPage() {
           Base Currency & FX Adjustments
         </h2>
         <p className="mb-4">
-          The tool supports two base currencies: <strong>USD</strong> and <strong>EUR</strong>. When you select a base currency,
+          The tool supports three base currencies: <strong>USD</strong>, <strong>EUR</strong> and <strong>CHF</strong>. When you select a base currency,
           all returns are expressed from that currency's perspective, with appropriate FX adjustments applied to foreign assets.
         </p>
 
@@ -300,8 +415,8 @@ export default function MethodologyPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="border-b"><td className="p-2 font-medium">Current Headline</td><td className="p-2">Latest YoY CPI reading</td><td className="p-2">US: 2.5%, EU: 2.2%, JP: 2.0%, EM: 4.5%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Long-Term Inflation</td><td className="p-2">Central bank target or EWMA of core</td><td className="p-2">US: 2.2%, EU: 2.0%, JP: 1.5%, EM: 3.5%</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Current Headline</td><td className="p-2">Latest YoY CPI reading</td><td className="p-2">{macroList('current_headline_inflation')}</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Long-Term Inflation</td><td className="p-2">Central bank target or EWMA of core</td><td className="p-2">{macroList('long_term_inflation')}</td></tr>
                     </tbody>
                   </table>
                 </div>
@@ -336,8 +451,8 @@ export default function MethodologyPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="border-b"><td className="p-2 font-medium">Current T-Bill</td><td className="p-2">Today's 3-month T-Bill rate</td><td className="p-2">US: 3.60%, EU: 2.10%, JP: 1.62%, EM: 4.00%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Country Factor</td><td className="p-2">Liquidity/risk premium</td><td className="p-2">US: 0%, EU: -0.2%, JP: -0.5%, EM: -3.4%, CH: -1.2% (safe-haven franc)</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Current T-Bill</td><td className="p-2">Today's 3-month T-Bill rate</td><td className="p-2">{macroList('current_tbill')}</td></tr>
+                      <tr className="border-b"><td className="p-2 font-medium">Country Factor</td><td className="p-2">Liquidity/risk premium</td><td className="p-2">{macroList('country_factor')} (CH: safe-haven franc)</td></tr>
                       <tr className="border-b"><td className="p-2 font-medium">Rate Floor</td><td className="p-2">Minimum possible rate</td><td className="p-2">-0.75%</td></tr>
                     </tbody>
                   </table>
@@ -437,21 +552,22 @@ export default function MethodologyPage() {
                   <div className="bg-slate-50 p-4 rounded-lg">
                     <h4 className="font-semibold mb-2">Default Inputs (USD / EUR / CHF)</h4>
                     <ul className="text-sm space-y-1">
-                      <li>Current Yield: 4.95% / 3.66% / 0.50%</li>
-                      <li>Duration: 5.5 / 6.8 / 9.8 years</li>
-                      <li>Maturity: 7.5 / 8.5 / 10.3 years</li>
-                      <li>Fair Term Premium: 0.75% / 0.45% / 0.20%</li>
+                      <li>Current Yield: {globalTriple('current_yield', pct)}</li>
+                      <li>Duration: {globalTriple('duration', num)} years</li>
+                      <li>Maturity: {globalTriple('maturity', num)} years</li>
+                      <li>Fair Term Premium: {globalTriple('fair_term_premium', pct)}</li>
                     </ul>
                   </div>
                   <div className="bg-slate-50 p-4 rounded-lg col-span-2">
                     <h4 className="font-semibold mb-2">Worked Example (defaults, USD)</h4>
                     <div className="font-mono text-sm space-y-1">
-                      <div>Current Term Premium = 4.95% − 4.02% = 0.93%</div>
-                      <div>Avg Term Premium = 0.75% + 27.1% × (0.93% − 0.75%) = 0.80%</div>
-                      <div>Yield = 4.02% + 0.80% = 4.82%</div>
-                      <div>Roll Return = (0.80% ÷ 7.5) × 5.5 = 0.59%</div>
-                      <div>Valuation = −5.5 × (0.75% − 0.93%) × 97.4% ÷ 10 = +0.10%</div>
-                      <div className="font-semibold">E[Return] = 4.82% + 0.59% + 0.10% = 5.50% (components shown rounded)</div>
+                      <div>Current Term Premium = {dec(gUsd('yield_current_yield'))} − {dec(gUsd('yield_tbill_forecast'))} = {dec(gUsd('yield_current_term_premium'))}</div>
+                      <div>Avg Term Premium = {dec(gUsd('yield_fair_term_premium'))} + {dec(gUsd('yield_avg_gap_weight'), 1)} × ({dec(gUsd('yield_current_term_premium'))} − {dec(gUsd('yield_fair_term_premium'))}) = {dec(gUsd('yield_avg_term_premium'))}</div>
+                      <div>Yield = {dec(gUsd('yield_tbill_forecast'))} + {dec(gUsd('yield_avg_term_premium'))} = {dec(gUsd('yield_avg_yield'))}</div>
+                      <div>Roll Return = ({dec(gUsd('yield_avg_term_premium'))} ÷ {num(gUsd('roll_maturity'))}) × {num(gUsd('roll_duration'))} = {dec(gUsd('roll_roll_return'))}</div>
+                      <div>Valuation = −{num(gUsd('valuation_duration'))} × ({dec(gUsd('yield_fair_term_premium'))} − {dec(gUsd('yield_current_term_premium'))}) × {dec(gUsd('valuation_reversion_fraction'), 1)} ÷ 10 = {signedDec(gUsd('valuation_valuation_return'))}</div>
+                      <div className="font-semibold">E[Return] = {sumLine([gUsd('yield_avg_yield'), gUsd('roll_roll_return'), gUsd('valuation_valuation_return')])} = {dec(engineReturn(usd, 'bonds_global', 'expected_return_nominal'))}</div>
+                      <div className="font-sans text-xs text-slate-500">Each line is rounded to two decimals. The model carries full precision, so a sum can differ by 0.01%.</div>
                     </div>
                   </div>
                 </div>
@@ -491,40 +607,40 @@ export default function MethodologyPage() {
                   <div className="bg-slate-50 p-4 rounded-lg col-span-2">
                     <h4 className="font-semibold mb-2">Default Inputs</h4>
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm">
-                      <div>Current Yield: 8.41%</div>
-                      <div>Duration: 3.1 years</div>
-                      <div>Maturity: 4.6 years</div>
-                      <div>Fair Term Premium: 0.45%</div>
-                      <div>Credit Spread: 3.59%</div>
-                      <div>Fair Credit Spread: 4.00%</div>
-                      <div>Default Rate: 3.40%</div>
-                      <div>Recovery Rate: 40%</div>
-                      <div className="font-semibold">Current Term Premium: 0.80%</div>
-                      <div className="font-semibold">Avg Credit Spread: 3.69%</div>
-                      <div className="font-semibold">Annual Credit Loss: 2.04%</div>
+                      <div>Current Yield: {pct(d?.bonds.hy.current_yield)}</div>
+                      <div>Duration: {num(d?.bonds.hy.duration)} years</div>
+                      <div>Maturity: {num(d?.bonds.hy.maturity)} years</div>
+                      <div>Fair Term Premium: {pct(d?.bonds.hy.fair_term_premium)}</div>
+                      <div>Credit Spread: {pct(d?.bonds.hy.credit_spread)}</div>
+                      <div>Fair Credit Spread: {pct(d?.bonds.hy.fair_credit_spread)}</div>
+                      <div>Default Rate: {pct(d?.bonds.hy.default_rate)}</div>
+                      <div>Recovery Rate: {pct(d?.bonds.hy.recovery_rate, 0)}</div>
+                      <div className="font-semibold">Current Term Premium: {dec(hy('yield_current_term_premium'))}</div>
+                      <div className="font-semibold">Avg Credit Spread: {dec(hy('yield_avg_credit_spread'))}</div>
+                      <div className="font-semibold">Annual Credit Loss: {dec(hy('credit_credit_loss'))}</div>
                     </div>
                     <p className="text-sm text-slate-600 mt-2">
                       Current Yield and Credit Spread are on the same basis, because the term premium is what is
                       left of the yield after both the T-Bill path and the spread are taken out. The yield is the US
-                      Treasury yield at the index maturity (4.82%) plus the option-adjusted spread (3.59%) of the ICE
-                      BofA US High Yield Index. The index yield to worst is higher (8.50%). The 0.09% difference is
-                      the cost of the call options in the bonds: it is not expected to be earned, and left in the
-                      yield it would be counted as term premium. Fair Term Premium is defined the same way: the
+                      Treasury yield at the index maturity plus the option-adjusted spread of the ICE BofA US High
+                      Yield Index. The index yield to worst is a little higher. The difference is the cost of the call
+                      options in the bonds: it is not expected to be earned, and left in the yield it would be counted
+                      as term premium. Fair Term Premium is defined the same way: the
                       long-run Treasury yield at the index maturity minus the long-run T-Bill rate.
                     </p>
                   </div>
                   <div className="bg-slate-50 p-4 rounded-lg col-span-2">
                     <h4 className="font-semibold mb-2">Worked Example (defaults, USD)</h4>
                     <div className="font-mono text-sm space-y-1">
-                      <div>Current Term Premium = 8.41% − 4.02% − 3.59% = 0.80%</div>
-                      <div>Avg Term Premium = 0.45% + 27.1% × (0.80% − 0.45%) = 0.54%</div>
-                      <div>Avg Credit Spread = 3.59% + ½ × 50% × (4.00% − 3.59%) = 3.69%</div>
-                      <div>Yield = 4.02% + 0.54% + 3.69% = 8.26%</div>
-                      <div>Roll Return = (0.54% ÷ 4.6) × 3.1 = 0.37%</div>
-                      <div>Term Premium Valuation = −3.1 × (0.45% − 0.80%) × 97.4% ÷ 10 = +0.11%</div>
-                      <div>Spread Valuation = −3.1 × (4.00% − 3.59%) × 50% ÷ 10 = −0.06%</div>
-                      <div>Credit Loss = 3.40% × (1 − 40%) = 2.04%</div>
-                      <div className="font-semibold">E[Return] = 8.26% + 0.37% + 0.11% − 0.06% − 2.04% = 6.63%</div>
+                      <div>Current Term Premium = {dec(hy('yield_current_yield'))} − {dec(hy('yield_tbill_forecast'))} − {dec(hy('credit_spread_current_spread'))} = {dec(hy('yield_current_term_premium'))}</div>
+                      <div>Avg Term Premium = {dec(hy('yield_fair_term_premium'))} + {dec(hy('yield_avg_gap_weight'), 1)} × ({dec(hy('yield_current_term_premium'))} − {dec(hy('yield_fair_term_premium'))}) = {dec(hy('yield_avg_term_premium'))}</div>
+                      <div>Avg Credit Spread = {dec(hy('credit_spread_current_spread'))} + ½ × 50% × ({dec(hy('credit_spread_fair_spread'))} − {dec(hy('credit_spread_current_spread'))}) = {dec(hy('yield_avg_credit_spread'))}</div>
+                      <div>Yield = {dec(hy('yield_tbill_forecast'))} + {dec(hy('yield_avg_term_premium'))} + {dec(hy('yield_avg_credit_spread'))} = {dec(hy('yield_avg_yield'))}</div>
+                      <div>Roll Return = ({dec(hy('yield_avg_term_premium'))} ÷ {num(hy('roll_maturity'))}) × {num(hy('roll_duration'))} = {dec(hy('roll_roll_return'))}</div>
+                      <div>Term Premium Valuation = −{num(hy('valuation_duration'))} × ({dec(hy('yield_fair_term_premium'))} − {dec(hy('yield_current_term_premium'))}) × {dec(hy('valuation_reversion_fraction'), 1)} ÷ 10 = {signedDec(hy('valuation_valuation_return'))}</div>
+                      <div>Spread Valuation = −{num(hy('valuation_duration'))} × ({dec(hy('credit_spread_fair_spread'))} − {dec(hy('credit_spread_current_spread'))}) × 50% ÷ 10 = {signedDec(hy('credit_spread_spread_valuation'))}</div>
+                      <div>Credit Loss = {dec(hy('credit_default_rate'))} × (1 − {dec(hy('credit_recovery_rate'), 0)}) = {dec(hy('credit_credit_loss'))}</div>
+                      <div className="font-semibold">E[Return] = {sumLine([hy('yield_avg_yield'), hy('roll_roll_return'), hy('valuation_valuation_return'), hy('credit_spread_spread_valuation'), neg(hy('credit_credit_loss'))])} = {dec(engineReturn(usd, 'bonds_hy', 'expected_return_nominal'))}</div>
                       <div className="font-sans text-xs text-slate-500">Each line is rounded to two decimals. The model carries full precision, so a sum can differ by 0.01%.</div>
                     </div>
                   </div>
@@ -562,12 +678,12 @@ export default function MethodologyPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="border-b"><td className="p-2">Current Yield</td><td className="p-2">7.38%</td><td className="p-2">J.P. Morgan EMBI Global Diversified Core Index, yield to maturity</td></tr>
-                      <tr className="border-b"><td className="p-2">Duration</td><td className="p-2">6.2 years</td><td className="p-2">Effective duration of the index</td></tr>
-                      <tr className="border-b"><td className="p-2">Maturity</td><td className="p-2">10.4 years</td><td className="p-2">Weighted average maturity of the index</td></tr>
-                      <tr className="border-b"><td className="p-2">Fair Term Premium</td><td className="p-2">1.05%</td><td className="p-2">Fair premium over the 6.02% base rate at the index maturity</td></tr>
-                      <tr className="border-b"><td className="p-2">Default Rate</td><td className="p-2">3.4%</td><td className="p-2">EM hard currency sovereign default rate</td></tr>
-                      <tr className="border-b"><td className="p-2">Recovery Rate</td><td className="p-2">55%</td><td className="p-2">Typical EM sovereign recovery</td></tr>
+                      <tr className="border-b"><td className="p-2">Current Yield</td><td className="p-2">{pct(d?.bonds.em.current_yield)}</td><td className="p-2">J.P. Morgan EMBI Global Diversified Core Index, yield to maturity</td></tr>
+                      <tr className="border-b"><td className="p-2">Duration</td><td className="p-2">{num(d?.bonds.em.duration)} years</td><td className="p-2">Effective duration of the index</td></tr>
+                      <tr className="border-b"><td className="p-2">Maturity</td><td className="p-2">{num(d?.bonds.em.maturity)} years</td><td className="p-2">Weighted average maturity of the index</td></tr>
+                      <tr className="border-b"><td className="p-2">Fair Term Premium</td><td className="p-2">{pct(d?.bonds.em.fair_term_premium)}</td><td className="p-2">Fair premium over the {dec(em('yield_tbill_forecast'))} base rate (E[US T-Bill] + 2%) at the index maturity</td></tr>
+                      <tr className="border-b"><td className="p-2">Default Rate</td><td className="p-2">{pct(d?.bonds.em.default_rate, 1)}</td><td className="p-2">EM hard currency sovereign default rate</td></tr>
+                      <tr className="border-b"><td className="p-2">Recovery Rate</td><td className="p-2">{pct(d?.bonds.em.recovery_rate, 0)}</td><td className="p-2">Typical EM sovereign recovery</td></tr>
                     </tbody>
                   </table>
                 </div>
@@ -607,40 +723,37 @@ export default function MethodologyPage() {
                   <div className="bg-slate-50 p-4 rounded-lg">
                     <h4 className="font-semibold mb-2">USD (TIPS) Defaults</h4>
                     <ul className="text-sm space-y-1">
-                      <li>Current Real Yield: 2.71%</li>
-                      <li>Duration: 4.2 years</li>
-                      <li>Maturity: 4.6 years</li>
-                      <li>Fair Real Term Premium: 0.35%</li>
-                      <li>Index Lag Drag: 0.10%</li>
+                      <li>Current Real Yield: {pct(ilUsd?.current_real_yield)}</li>
+                      <li>Duration: {num(ilUsd?.duration)} years</li>
+                      <li>Maturity: {num(ilUsd?.maturity)} years</li>
+                      <li>Fair Real Term Premium: {pct(ilUsd?.fair_real_term_premium)}</li>
+                      <li>Index Lag Drag: {pct(ilUsd?.index_lag_drag)}</li>
                     </ul>
                   </div>
                   <div className="bg-slate-50 p-4 rounded-lg">
                     <h4 className="font-semibold mb-2">EUR (ILBs) Defaults</h4>
                     <ul className="text-sm space-y-1">
-                      <li>Current Real Yield: 1.86%</li>
-                      <li>Duration: 7.2 years</li>
-                      <li>Maturity: 7.8 years</li>
-                      <li>Fair Real Term Premium: 0.10%</li>
-                      <li>Index Lag Drag: 0.15%</li>
+                      <li>Current Real Yield: {pct(ilEur?.current_real_yield)}</li>
+                      <li>Duration: {num(ilEur?.duration)} years</li>
+                      <li>Maturity: {num(ilEur?.maturity)} years</li>
+                      <li>Fair Real Term Premium: {pct(ilEur?.fair_real_term_premium)}</li>
+                      <li>Index Lag Drag: {pct(ilEur?.index_lag_drag)}</li>
                     </ul>
                   </div>
                   <div className="bg-slate-50 p-4 rounded-lg col-span-2">
                     <h4 className="font-semibold mb-2">Worked Example (defaults, USD)</h4>
                     <div className="font-mono text-sm space-y-1">
-                      <div>E[Real T-Bill] = 4.02% − 3.00% = 1.02%</div>
-                      <div>Current Real Term Premium = 2.71% − 1.02% = 1.69%</div>
-                      <div>Avg Real Term Premium = 0.35% + 27.1% × (1.69% − 0.35%) = 0.71%</div>
-                      <div>Real Carry = 1.02% + 0.71% = 1.73%</div>
-                      <div>Real Roll = (0.71% ÷ 4.6) × 4.2 = 0.65%</div>
-                      <div>Real Valuation = −4.2 × (0.35% − 1.69%) × 97.4% ÷ 10 = +0.55%</div>
-                      <div>E[Real Return] = 1.73% + 0.65% + 0.55% + 0.05% = 2.98%</div>
-                      <div className="font-semibold">E[Nominal Return] = 2.98% + 3.00% − 0.10% = 5.88%</div>
+                      <div>E[Real T-Bill] = {dec(usd?.macro_forecasts?.us?.tbill_rate)} − {dec(il('inflation_inflation_forecast'))} = {dec(il('real_real_tbill_forecast'))}</div>
+                      <div>Current Real Term Premium = {dec(il('real_current_real_yield'))} − {dec(il('real_real_tbill_forecast'))} = {dec(il('real_current_real_term_premium'))}</div>
+                      <div>Avg Real Term Premium = {dec(il('real_fair_real_term_premium'))} + {dec(il('real_avg_gap_weight'), 1)} × ({dec(il('real_current_real_term_premium'))} − {dec(il('real_fair_real_term_premium'))}) = {dec(il('real_avg_real_term_premium'))}</div>
+                      <div>Real Carry = {dec(il('real_real_tbill_forecast'))} + {dec(il('real_avg_real_term_premium'))} = {dec(il('real_real_yield_carry'))}</div>
+                      <div>Real Roll = ({dec(il('real_avg_real_term_premium'))} ÷ {num(il('roll_maturity'))}) × {num(il('roll_duration'))} = {dec(il('real_real_roll_return'))}</div>
+                      <div>Real Valuation = −{num(il('valuation_duration'))} × ({dec(il('real_fair_real_term_premium'))} − {dec(il('real_current_real_term_premium'))}) × {dec(il('valuation_reversion_fraction'), 1)} ÷ 10 = {signedDec(il('real_real_valuation_return'))}</div>
+                      <div>E[Real Return] = {sumLine([il('real_real_yield_carry'), il('real_real_roll_return'), il('real_real_valuation_return'), il('real_liquidity_technical')])} = {dec(ilReal)}</div>
+                      <div className="font-semibold">E[Nominal Return] = {dec(ilReal)} + {dec(il('inflation_inflation_indexation'))} − {dec(il('inflation_index_lag_drag'))} = {dec(engineReturn(usd, 'inflation_linked', 'expected_return_nominal'))}</div>
+                      <div className="font-sans text-xs text-slate-500">Each line is rounded to two decimals. The model carries full precision, so a sum can differ by 0.01%.</div>
                     </div>
-                    <p className="text-sm text-slate-600 mt-2">
-                      The valuation gain is large because today&apos;s real yield (2.71%) sits well above the expected real
-                      short rate (1.02%) plus the fair premium. It shrinks if the T-Bill forecast is raised, the inflation
-                      forecast is lowered, or the fair real term premium is raised.
-                    </p>
+                    <p className="text-sm text-slate-600 mt-2">{ilValuationText}</p>
                   </div>
                 </div>
               </CardContent>
@@ -715,12 +828,16 @@ export default function MethodologyPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="border-b"><td className="p-2 font-medium">Dividend Yield</td><td className="p-2 text-right">1.10%</td><td className="p-2 text-right">2.80%</td><td className="p-2 text-right">1.90%</td><td className="p-2 text-right">2.20%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Current CAEY</td><td className="p-2 text-right">2.50%</td><td className="p-2 text-right">4.40%</td><td className="p-2 text-right">3.70%</td><td className="p-2 text-right">3.80%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Fair CAEY</td><td className="p-2 text-right">4.30%</td><td className="p-2 text-right">4.30%</td><td className="p-2 text-right">3.70%</td><td className="p-2 text-right">5.80%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Country EPS Growth</td><td className="p-2 text-right">1.80%</td><td className="p-2 text-right">1.20%</td><td className="p-2 text-right">0.80%</td><td className="p-2 text-right">3.00%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Regional EPS Growth</td><td className="p-2 text-right">1.60%</td><td className="p-2 text-right">1.60%</td><td className="p-2 text-right">1.60%</td><td className="p-2 text-right">2.80%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Reversion Speed</td><td className="p-2 text-right">100%</td><td className="p-2 text-right">100%</td><td className="p-2 text-right">100%</td><td className="p-2 text-right">100%</td></tr>
+                      <ValueRows
+                        rows={[
+                          ['Dividend Yield', equityCells((r) => pct(d?.equity[r]?.dividend_yield))],
+                          ['Current CAEY', equityCells((r) => pct(d?.equity[r]?.current_caey))],
+                          ['Fair CAEY', equityCells((r) => pct(d?.equity[r]?.fair_caey))],
+                          ['Country EPS Growth', equityCells((r) => pct(d?.equity[r]?.real_eps_growth))],
+                          ['Regional EPS Growth', equityCells((r) => pct(d?.equity[r]?.regional_eps_growth))],
+                          ['Reversion Speed', equityCells((r) => pct(d?.equity[r]?.reversion_speed, 0))],
+                        ]}
+                      />
                     </tbody>
                   </table>
                 </div>
@@ -728,11 +845,13 @@ export default function MethodologyPage() {
                 <Card className="bg-green-50 border-green-200 mt-4">
                   <CardContent className="pt-4">
                     <p className="text-sm text-green-700">
-                      <strong>Valuation Impact:</strong> US equities still have a material valuation headwind (Current CAEY 2.50% vs Fair 4.30%),
-                      implying CAPE compresses from ~40x toward ~23x over 20 years.
-                      Europe and Japan are essentially at fair value (no headwind/tailwind).
-                      EM has flipped to a headwind (Current 3.80% vs Fair 5.80% — CAPE ~26x compressing toward ~17x).
+                      <strong>Valuation Impact</strong> (CAEY = 1/CAPE, moving to fair value over 20 years):
                     </p>
+                    <ul className="text-sm text-green-700 list-disc pl-5 mt-1 space-y-0.5">
+                      {EQUITY_REGIONS.map((r) => (
+                        <li key={r}>{caeyLine(r)}</li>
+                      ))}
+                    </ul>
                   </CardContent>
                 </Card>
               </CardContent>
@@ -799,7 +918,7 @@ export default function MethodologyPage() {
                     <ul className="text-sm text-blue-700 space-y-1">
                       <li><strong>Regional Inflation</strong>: From the macro inflation model (30% current + 70% long-term)</li>
                       <li><strong>Regional Real GDP</strong>: From the macro GDP model (productivity + population + demographics)</li>
-                      <li><strong>Revenue-GDP Wedge</strong>: Premium/discount of corporate revenue growth over nominal GDP (e.g., +2% for US due to global revenue exposure)</li>
+                      <li><strong>Revenue-GDP Wedge</strong>: Premium/discount of corporate revenue growth over nominal GDP (e.g., {pct(gk?.us?.revenue_gdp_wedge)} for US due to global revenue exposure)</li>
                     </ul>
                     <p className="text-sm text-blue-700 mt-3">
                       <strong>Override behavior:</strong> If you manually set Revenue Growth in the equity inputs, the macro link is broken
@@ -821,12 +940,16 @@ export default function MethodologyPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="border-b"><td className="p-2 font-medium">Dividend Yield</td><td className="p-2 text-right">1.10%</td><td className="p-2 text-right">2.80%</td><td className="p-2 text-right">1.90%</td><td className="p-2 text-right">2.20%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Net Buyback Yield</td><td className="p-2 text-right">1.30%</td><td className="p-2 text-right">0.70%</td><td className="p-2 text-right">1.40%</td><td className="p-2 text-right">-0.60%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Revenue-GDP Wedge</td><td className="p-2 text-right">2.00%</td><td className="p-2 text-right">0.50%</td><td className="p-2 text-right">0.50%</td><td className="p-2 text-right">0.50%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Margin Change</td><td className="p-2 text-right">-0.50%</td><td className="p-2 text-right">0.00%</td><td className="p-2 text-right">0.30%</td><td className="p-2 text-right">0.00%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Current Forward P/E</td><td className="p-2 text-right">21.3x</td><td className="p-2 text-right">14.9x</td><td className="p-2 text-right">21.9x</td><td className="p-2 text-right">11.7x</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Target P/E</td><td className="p-2 text-right">22.7x</td><td className="p-2 text-right">16.4x</td><td className="p-2 text-right">22.1x</td><td className="p-2 text-right">15.0x</td></tr>
+                      <ValueRows
+                        rows={[
+                          ['Dividend Yield', equityCells((r) => pct(gk?.[r]?.dividend_yield))],
+                          ['Net Buyback Yield', equityCells((r) => pct(gk?.[r]?.net_buyback_yield))],
+                          ['Revenue-GDP Wedge', equityCells((r) => pct(gk?.[r]?.revenue_gdp_wedge))],
+                          ['Margin Change', equityCells((r) => pct(gk?.[r]?.margin_change))],
+                          ['Current Forward P/E', equityCells((r) => times(gk?.[r]?.current_pe))],
+                          ['Target P/E', equityCells((r) => times(gk?.[r]?.target_pe))],
+                        ]}
+                      />
                     </tbody>
                   </table>
                 </div>
@@ -900,12 +1023,12 @@ export default function MethodologyPage() {
               </tr>
             </thead>
             <tbody>
-              <tr className="border-b"><td className="p-2 font-medium">Market</td><td className="p-2">MKT-RF</td><td className="p-2">0.30</td><td className="p-2">Equity Return - T-Bill</td><td className="p-2">Equity market exposure</td></tr>
-              <tr className="border-b"><td className="p-2 font-medium">Size</td><td className="p-2">SMB</td><td className="p-2">0.10</td><td className="p-2">2.0%</td><td className="p-2">Small minus Big</td></tr>
-              <tr className="border-b"><td className="p-2 font-medium">Value</td><td className="p-2">HML</td><td className="p-2">0.05</td><td className="p-2">3.0%</td><td className="p-2">High minus Low B/M</td></tr>
-              <tr className="border-b"><td className="p-2 font-medium">Profitability</td><td className="p-2">RMW</td><td className="p-2">0.05</td><td className="p-2">2.5%</td><td className="p-2">Robust minus Weak</td></tr>
-              <tr className="border-b"><td className="p-2 font-medium">Investment</td><td className="p-2">CMA</td><td className="p-2">0.05</td><td className="p-2">2.5%</td><td className="p-2">Conservative minus Aggressive</td></tr>
-              <tr className="border-b"><td className="p-2 font-medium">Momentum</td><td className="p-2">UMD</td><td className="p-2">0.10</td><td className="p-2">6.0%</td><td className="p-2">Up minus Down</td></tr>
+              <tr className="border-b"><td className="p-2 font-medium">Market</td><td className="p-2">MKT-RF</td><td className="p-2">{fixed(d?.absolute_return.beta_market)}</td><td className="p-2">Equity Return - T-Bill</td><td className="p-2">Equity market exposure</td></tr>
+              <tr className="border-b"><td className="p-2 font-medium">Size</td><td className="p-2">SMB</td><td className="p-2">{fixed(d?.absolute_return.beta_size)}</td><td className="p-2">2.0%</td><td className="p-2">Small minus Big</td></tr>
+              <tr className="border-b"><td className="p-2 font-medium">Value</td><td className="p-2">HML</td><td className="p-2">{fixed(d?.absolute_return.beta_value)}</td><td className="p-2">3.0%</td><td className="p-2">High minus Low B/M</td></tr>
+              <tr className="border-b"><td className="p-2 font-medium">Profitability</td><td className="p-2">RMW</td><td className="p-2">{fixed(d?.absolute_return.beta_profitability)}</td><td className="p-2">2.5%</td><td className="p-2">Robust minus Weak</td></tr>
+              <tr className="border-b"><td className="p-2 font-medium">Investment</td><td className="p-2">CMA</td><td className="p-2">{fixed(d?.absolute_return.beta_investment)}</td><td className="p-2">2.5%</td><td className="p-2">Conservative minus Aggressive</td></tr>
+              <tr className="border-b"><td className="p-2 font-medium">Momentum</td><td className="p-2">UMD</td><td className="p-2">{fixed(d?.absolute_return.beta_momentum)}</td><td className="p-2">6.0%</td><td className="p-2">Up minus Down</td></tr>
             </tbody>
           </table>
         </div>
@@ -913,10 +1036,10 @@ export default function MethodologyPage() {
         <Card className="bg-slate-50">
           <CardContent className="pt-4">
             <h4 className="font-semibold mb-2">Trading Alpha</h4>
-            <p className="font-mono text-sm bg-white p-2 rounded mb-2">Expected Alpha = 50% × Historical Alpha = 1.0%</p>
+            <p className="font-mono text-sm bg-white p-2 rounded mb-2">Expected Trading Alpha = {pct(d?.absolute_return.trading_alpha)}</p>
             <p className="text-sm text-slate-600">
-              Alpha represents manager skill beyond systematic factor exposures.
-              The 50% haircut accounts for alpha decay, survivor bias, and capacity constraints.
+              Alpha represents manager skill beyond systematic factor exposures. The built-in value takes 50% of the
+              historical alpha (~2%), to account for alpha decay, survivor bias, and capacity constraints.
             </p>
           </CardContent>
         </Card>
@@ -952,14 +1075,14 @@ export default function MethodologyPage() {
             </thead>
             <tbody>
               <tr className="border-b"><td className="p-2 font-medium">Liquidity</td><td className="p-2">E[T-Bill] of the base currency</td><td className="p-2 text-right">= nominal return</td><td className="p-2 text-slate-600">Computed by the macro model. Cash earns its whole return as interest.</td></tr>
-              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Global (USD)</td><td className="p-2">Index average coupon ÷ average price</td><td className="p-2 text-right">3.31% ÷ 90.0 = 3.68%</td><td className="p-2 text-slate-600">ICE US Treasury Core Bond Index (iShares U.S. Treasury Bond ETF, 17 Dec 2026)</td></tr>
-              <tr className="border-b"><td className="p-2 font-medium">Bonds Global (EUR)</td><td className="p-2">Index average coupon ÷ average price</td><td className="p-2 text-right">2.39% ÷ 90.8 = 2.63%</td><td className="p-2 text-slate-600">Bloomberg Euro Treasury Bond Index (iShares Core € Govt Bond UCITS ETF, 17 Dec 2026)</td></tr>
-              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Global (CHF)</td><td className="p-2">Index average coupon ÷ average price</td><td className="p-2 text-right">0.99% ÷ 104.9 = 0.94%</td><td className="p-2 text-slate-600">SBI Domestic Government 7-15 (iShares Swiss Domestic Government Bond 7-15 ETF, 17 Dec 2026). No fund page for the all-maturity Swiss government index was found, so the 7-15 year index is used for every Swiss figure.</td></tr>
-              <tr className="border-b"><td className="p-2 font-medium">Bonds HY</td><td className="p-2">Index average coupon ÷ average price</td><td className="p-2 text-right">6.85% ÷ 94.74 = 7.23%</td><td className="p-2 text-slate-600">ICE BofA US High Yield Index (index characteristics on the SPDR Portfolio High Yield Bond ETF page, 17 Dec 2026)</td></tr>
-              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds EM</td><td className="p-2">Index average coupon ÷ average price</td><td className="p-2 text-right">5.63% ÷ 87.6 = 6.43%</td><td className="p-2 text-slate-600">J.P. Morgan EMBI Global Diversified Core Index (iShares J.P. Morgan USD Emerging Markets Bond ETF, 17 Dec 2026)</td></tr>
-              <tr className="border-b"><td className="p-2 font-medium">Bonds Inflation Linked (USD)</td><td className="p-2">Index average real coupon ÷ average price</td><td className="p-2 text-right">1.40% ÷ 94.41 = 1.48%</td><td className="p-2 text-slate-600">Bloomberg 1-10 Year U.S. Government Inflation-Linked Bond Index (index characteristics on the SPDR Bloomberg 1-10 Year TIPS ETF page, 17 Dec 2026)</td></tr>
-              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Inflation Linked (EUR)</td><td className="p-2">Index average real coupon ÷ average price</td><td className="p-2 text-right">1.02% ÷ 93.9 = 1.09%</td><td className="p-2 text-slate-600">Bloomberg Euro Government Inflation-Linked Bond Index (iShares € Inflation Linked Govt Bond UCITS ETF, 17 Dec 2026)</td></tr>
-              <tr className="border-b"><td className="p-2 font-medium">Equity US / Europe / Japan / EM</td><td className="p-2">Dividend yield</td><td className="p-2 text-right">1.10% / 2.80% / 1.90% / 2.20%</td><td className="p-2 text-slate-600">The Dividend Yield input of the equity model (the same value is used by both equity models)</td></tr>
+              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Global (USD)</td><td className="p-2">Index average coupon ÷ average price</td><td className="p-2 text-right">{income(usd, 'bonds_global')}</td><td className="p-2 text-slate-600">ICE US Treasury Core Bond Index (iShares U.S. Treasury Bond ETF)</td></tr>
+              <tr className="border-b"><td className="p-2 font-medium">Bonds Global (EUR)</td><td className="p-2">Index average coupon ÷ average price</td><td className="p-2 text-right">{income(eur, 'bonds_global')}</td><td className="p-2 text-slate-600">Bloomberg Euro Treasury Bond Index (iShares Core € Govt Bond UCITS ETF)</td></tr>
+              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Global (CHF)</td><td className="p-2">Index average coupon ÷ average price</td><td className="p-2 text-right">{income(chf, 'bonds_global')}</td><td className="p-2 text-slate-600">SBI Domestic Government 7-15 (iShares Swiss Domestic Government Bond 7-15 ETF). No fund page for the all-maturity Swiss government index was found, so the 7-15 year index is used for every Swiss figure.</td></tr>
+              <tr className="border-b"><td className="p-2 font-medium">Bonds HY</td><td className="p-2">Index average coupon ÷ average price</td><td className="p-2 text-right">{income(usd, 'bonds_hy')}</td><td className="p-2 text-slate-600">ICE BofA US High Yield Index (index characteristics on the SPDR Portfolio High Yield Bond ETF page)</td></tr>
+              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds EM</td><td className="p-2">Index average coupon ÷ average price</td><td className="p-2 text-right">{income(usd, 'bonds_em')}</td><td className="p-2 text-slate-600">J.P. Morgan EMBI Global Diversified Core Index (iShares J.P. Morgan USD Emerging Markets Bond ETF)</td></tr>
+              <tr className="border-b"><td className="p-2 font-medium">Bonds Inflation Linked (USD)</td><td className="p-2">Index average real coupon ÷ average price</td><td className="p-2 text-right">{income(usd, 'inflation_linked')}</td><td className="p-2 text-slate-600">Bloomberg 1-10 Year U.S. Government Inflation-Linked Bond Index (index characteristics on the SPDR Bloomberg 1-10 Year TIPS ETF page)</td></tr>
+              <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Inflation Linked (EUR)</td><td className="p-2">Index average real coupon ÷ average price</td><td className="p-2 text-right">{income(eur, 'inflation_linked')}</td><td className="p-2 text-slate-600">Bloomberg Euro Government Inflation-Linked Bond Index (iShares € Inflation Linked Govt Bond UCITS ETF)</td></tr>
+              <tr className="border-b"><td className="p-2 font-medium">Equity US / Europe / Japan / EM</td><td className="p-2">Dividend yield</td><td className="p-2 text-right">{EQUITY_REGIONS.map((r) => pct(d?.equity[r]?.dividend_yield)).join(' / ')}</td><td className="p-2 text-slate-600">The Dividend Yield input of the equity model (the same value is used by both equity models)</td></tr>
               <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Absolute Return</td><td className="p-2">None</td><td className="p-2 text-right">0.00%</td><td className="p-2 text-slate-600">Hedge funds are assumed to reinvest their returns rather than distribute them</td></tr>
             </tbody>
           </table>
@@ -971,9 +1094,10 @@ export default function MethodologyPage() {
             <ul className="text-sm text-slate-600 list-disc pl-5 space-y-1">
               <li>
                 <strong>Income can be higher than the nominal return.</strong> The capital return is then negative.
-                High yield pays 7.23% of its price in coupons but is expected to lose about 2% a year to defaults, and bonds priced
-                above par (Swiss government bonds: 0.99% coupon against a 0.50% yield) give the difference back as
-                they pull to par.
+                High yield pays {dec(engineReturn(usd, 'bonds_hy', 'income_return'))} of its price in coupons but is
+                expected to lose {dec(hy('credit_credit_loss'))} a year to defaults, and bonds priced above par (Swiss
+                government bonds: {pct(d?.bonds.global.chf.coupon_rate)} coupon against a{' '}
+                {pct(d?.bonds.global.chf.current_yield)} yield) give the difference back as they pull to par.
               </li>
               <li>
                 <strong>Income is not converted into the base currency.</strong> The FX adjustment on foreign assets
@@ -989,17 +1113,18 @@ export default function MethodologyPage() {
               </li>
               <li>
                 <strong>Bond income is the coupon divided by the price</strong>, not the coupon rate. A bond bought
-                below par pays more cash per unit invested than its coupon rate: high yield has a 6.85% coupon at an
-                average price of 94.74, so it pays 7.23% of the money invested. The index average price is published
+                below par pays more cash per unit invested than its coupon rate: high yield has a{' '}
+                {pct(d?.bonds.hy.coupon_rate)} coupon at an average price of {num(d?.bonds.hy.price)}, so it pays{' '}
+                {dec(engineReturn(usd, 'bonds_hy', 'income_return'))} of the money invested. The index average price is published
                 for high yield and US TIPS. For the other indices it is estimated as the price of one bond with the
                 coupon, yield and maturity of the index. On the two indices with a published price the estimate is
                 within one point, which is less than 0.1% of income.
               </li>
               <li>
                 The bond coupons and prices are editable under Bonds in the input panel (<em>Avg Coupon</em>,{' '}
-                <em>Avg Price</em>). The defaults were
-                read from the pages of index-tracking funds on 17 December 2026, together with the yield, duration
-                and maturity of the same index.
+                <em>Avg Price</em>). The built-in defaults were read from the pages of index-tracking funds on
+                17 December 2026, together with the yield, duration and maturity of the same index. The quarterly
+                assumption refresh can replace them; the figures on this page are always the ones in use.
               </li>
             </ul>
           </CardContent>
@@ -1013,8 +1138,8 @@ export default function MethodologyPage() {
           Default Assumptions
         </h2>
         <p className="mb-6 text-slate-600">
-          Complete list of all default input assumptions used across the tool. These values are based on current market data
-          and long-term estimates as of January 2026. Users can override any of these inputs in the dashboard.
+          Complete list of the default input assumptions the calculator uses now: the built-in values, as updated by
+          the quarterly assumption refresh. {defaultsStatus} Users can override any of these inputs in the dashboard.
         </p>
 
         <Tabs value={defaultsTab} onValueChange={setSelectedTab} className="w-full">
@@ -1048,13 +1173,17 @@ export default function MethodologyPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="border-b"><td className="p-2 font-medium">Current Headline Inflation</td><td className="p-2 text-right">3.00%</td><td className="p-2 text-right">2.00%</td><td className="p-2 text-right">1.50%</td><td className="p-2 text-right">4.00%</td><td className="p-2 text-right">0.50%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Long-Term Inflation Target</td><td className="p-2 text-right">3.00%</td><td className="p-2 text-right">2.00%</td><td className="p-2 text-right">1.50%</td><td className="p-2 text-right">4.00%</td><td className="p-2 text-right">1.00%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Current T-Bill Rate</td><td className="p-2 text-right">3.60%</td><td className="p-2 text-right">2.10%</td><td className="p-2 text-right">1.62%</td><td className="p-2 text-right">4.00%</td><td className="p-2 text-right">0.00%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Country Factor</td><td className="p-2 text-right">0.00%</td><td className="p-2 text-right">-0.20%</td><td className="p-2 text-right">-0.50%</td><td className="p-2 text-right">-3.40%</td><td className="p-2 text-right">-1.20%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Population Growth</td><td className="p-2 text-right">0.40%</td><td className="p-2 text-right">0.10%</td><td className="p-2 text-right">-0.20%</td><td className="p-2 text-right">1.00%</td><td className="p-2 text-right">0.70%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Productivity Growth</td><td className="p-2 text-right">1.20%</td><td className="p-2 text-right">1.49%</td><td className="p-2 text-right">1.59%</td><td className="p-2 text-right">2.44%</td><td className="p-2 text-right">1.00%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">MY Ratio (Middle/Young)</td><td className="p-2 text-right">2.10</td><td className="p-2 text-right">2.30</td><td className="p-2 text-right">2.30</td><td className="p-2 text-right">1.50</td><td className="p-2 text-right">2.20</td></tr>
+                      <ValueRows
+                        rows={[
+                          ['Current Headline Inflation', macroCells('current_headline_inflation')],
+                          ['Long-Term Inflation Target', macroCells('long_term_inflation')],
+                          ['Current T-Bill Rate', macroCells('current_tbill')],
+                          ['Country Factor', macroCells('country_factor')],
+                          ['Population Growth', macroCells('population_growth')],
+                          ['Productivity Growth', macroCells('productivity_growth')],
+                          ['MY Ratio (Middle/Young)', macroCells('my_ratio', (v) => fixed(v))],
+                        ]}
+                      />
                     </tbody>
                   </table>
                 </div>
@@ -1073,9 +1202,14 @@ export default function MethodologyPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="border-b"><td className="p-2 font-medium">E[Inflation] (10yr avg)</td><td className="p-2 text-right">3.00%</td><td className="p-2 text-right">2.00%</td><td className="p-2 text-right">1.50%</td><td className="p-2 text-right">4.00%</td><td className="p-2 text-right">0.85%</td></tr>
-                      <tr className="border-b bg-blue-50"><td className="p-2 font-medium">E[Real GDP Growth] (10yr avg)</td><td className="p-2 text-right">1.20%</td><td className="p-2 text-right">1.00%</td><td className="p-2 text-right">0.80%</td><td className="p-2 text-right">3.40%</td><td className="p-2 text-right">1.20%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">E[T-Bill Rate] (10yr avg)</td><td className="p-2 text-right">4.02%</td><td className="p-2 text-right">2.59%</td><td className="p-2 text-right">1.75%</td><td className="p-2 text-right">4.00%</td><td className="p-2 text-right">0.60%</td></tr>
+                      <ValueRows
+                        stripe="bg-blue-50"
+                        rows={[
+                          ['E[Inflation] (10yr avg)', macroCells('inflation_forecast')],
+                          ['E[Real GDP Growth] (10yr avg)', macroCells('rgdp_growth')],
+                          ['E[T-Bill Rate] (10yr avg)', macroCells('tbill_forecast')],
+                        ]}
+                      />
                     </tbody>
                   </table>
                 </div>
@@ -1119,18 +1253,38 @@ export default function MethodologyPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="border-b"><td className="p-2 font-medium">Current Yield</td><td className="p-2 text-right">4.95% / 3.66% / 0.50%</td><td className="p-2 text-right">8.41%</td><td className="p-2 text-right">7.38%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Duration (years)</td><td className="p-2 text-right">5.5 / 6.8 / 9.8</td><td className="p-2 text-right">3.1</td><td className="p-2 text-right">6.2</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Maturity (years)</td><td className="p-2 text-right">7.5 / 8.5 / 10.3</td><td className="p-2 text-right">4.6</td><td className="p-2 text-right">10.4</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Fair Term Premium <span className="font-normal text-slate-500">(at index maturity)</span></td><td className="p-2 text-right">0.75% / 0.45% / 0.20%</td><td className="p-2 text-right">0.45%</td><td className="p-2 text-right">1.05%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Current Term Premium <span className="font-normal text-slate-500">(derived, not an input)</span></td><td className="p-2 text-right">0.93% / 1.07% / -0.10%</td><td className="p-2 text-right">0.80%</td><td className="p-2 text-right">1.36%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Credit Spread</td><td className="p-2 text-right">--</td><td className="p-2 text-right">3.59%</td><td className="p-2 text-right">--</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Fair Credit Spread</td><td className="p-2 text-right">--</td><td className="p-2 text-right">4.00%</td><td className="p-2 text-right">--</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Default Rate</td><td className="p-2 text-right">--</td><td className="p-2 text-right">3.40%</td><td className="p-2 text-right">3.40%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Recovery Rate</td><td className="p-2 text-right">--</td><td className="p-2 text-right">40.0%</td><td className="p-2 text-right">55.0%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Annual Credit Loss</td><td className="p-2 text-right">0.00%</td><td className="p-2 text-right">2.04%</td><td className="p-2 text-right">1.53%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Avg Coupon <span className="font-normal text-slate-500">(Income Return only)</span></td><td className="p-2 text-right">3.31% / 2.39% / 0.99%</td><td className="p-2 text-right">6.85%</td><td className="p-2 text-right">5.63%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Avg Price <span className="font-normal text-slate-500">(% of par, Income Return only)</span></td><td className="p-2 text-right">90.0 / 90.8 / 104.9</td><td className="p-2 text-right">94.74</td><td className="p-2 text-right">87.6</td></tr>
+                      <ValueRows
+                        rows={[
+                          ['Current Yield', [globalTriple('current_yield', pct), pct(d?.bonds.hy.current_yield), pct(d?.bonds.em.current_yield)]],
+                          ['Duration (years)', [globalTriple('duration', num), num(d?.bonds.hy.duration), num(d?.bonds.em.duration)]],
+                          ['Maturity (years)', [globalTriple('maturity', num), num(d?.bonds.hy.maturity), num(d?.bonds.em.maturity)]],
+                          [
+                            <>Fair Term Premium <span className="font-normal text-slate-500">(at index maturity)</span></>,
+                            [globalTriple('fair_term_premium', pct), pct(d?.bonds.hy.fair_term_premium), pct(d?.bonds.em.fair_term_premium)],
+                          ],
+                          [
+                            <>Current Term Premium <span className="font-normal text-slate-500">(derived, not an input)</span></>,
+                            [
+                              GLOBAL_REGIMES.map((g) => dec(engineValue(runFor[g], 'bonds_global', 'yield_current_term_premium'))).join(' / '),
+                              dec(hy('yield_current_term_premium')),
+                              dec(em('yield_current_term_premium')),
+                            ],
+                          ],
+                          ['Credit Spread', ['--', pct(d?.bonds.hy.credit_spread), '--']],
+                          ['Fair Credit Spread', ['--', pct(d?.bonds.hy.fair_credit_spread), '--']],
+                          ['Default Rate', ['--', pct(d?.bonds.hy.default_rate), pct(d?.bonds.em.default_rate)]],
+                          ['Recovery Rate', ['--', pct(d?.bonds.hy.recovery_rate, 1), pct(d?.bonds.em.recovery_rate, 1)]],
+                          ['Annual Credit Loss', ['0.00%', dec(hy('credit_credit_loss')), dec(em('credit_credit_loss'))]],
+                          [
+                            <>Avg Coupon <span className="font-normal text-slate-500">(Income Return only)</span></>,
+                            [globalTriple('coupon_rate', pct), pct(d?.bonds.hy.coupon_rate), pct(d?.bonds.em.coupon_rate)],
+                          ],
+                          [
+                            <>Avg Price <span className="font-normal text-slate-500">(% of par, Income Return only)</span></>,
+                            [globalTriple('price', num), num(d?.bonds.hy.price), num(d?.bonds.em.price)],
+                          ],
+                        ]}
+                      />
                     </tbody>
                   </table>
                 </div>
@@ -1146,23 +1300,26 @@ export default function MethodologyPage() {
                       <strong>Bonds Global is regime-based:</strong> values shown as USD / EUR / CHF.
                       In USD mode the engine uses the US Treasury index and US macro; in EUR mode the euro area
                       government bond index and Eurozone macro; in CHF mode Swiss Confederation (Eidgenossen) bonds
-                      and Swiss macro. The flat Swiss curve gives a slightly negative current term premium (yield 0.50%
-                      vs E[T-Bill] 0.60%). No FX adjustment is applied in any mode: Bonds Global is treated
-                      as a native-currency asset.
+                      and Swiss macro. The Swiss curve is flat: in CHF mode the current term premium is{' '}
+                      {dec(engineValue(chf, 'bonds_global', 'yield_current_term_premium'))} (yield{' '}
+                      {pct(d?.bonds.global.chf.current_yield)} vs E[T-Bill] {pct(d?.macro.switzerland.tbill_forecast)}).
+                      No FX adjustment is applied in any mode: Bonds Global is treated as a native-currency asset.
                     </p>
                     <p className="text-sm text-amber-700 mt-2">
                       <strong>Current Term Premium</strong> is shown for reference. It is derived from the Current Yield
                       and the T-Bill forecast and cannot be entered. <strong>Fair Term Premium</strong> is the fair
-                      premium at the index maturity: the 10-year fair premium (1.00% USD, 0.50% EUR, 0.20% CHF)
-                      scaled by Maturity ÷ 10 and rounded to 0.05%.
+                      premium at the index maturity: a 10-year fair premium scaled by Maturity ÷ 10. The values in use
+                      correspond to 10-year fair premiums of {tenYearFair('usd')} (USD), {tenYearFair('eur')} (EUR) and{' '}
+                      {tenYearFair('chf')} (CHF).
                     </p>
                   </CardContent>
                 </Card>
 
                 <h4 className="font-semibold mt-6 mb-2">Where the bond defaults come from</h4>
                 <p className="text-sm text-slate-600 mb-2">
-                  Yield, duration, maturity and coupon of each bucket describe one reference index. They were read
-                  from the pages of funds that track the index, all as of 17 December 2026. Two yields are built to
+                  Yield, duration, maturity and coupon of each bucket describe one reference index. The built-in values
+                  were read from the pages of funds that track the index, all as of 17 December 2026; the quarterly
+                  assumption refresh can replace them, and the tables above always show the values in use. Two yields are built to
                   match the model instead of being read off a fund page: the yield of the high yield bucket and the US TIPS real
                   yield (see the table). Average prices are published for high yield and US TIPS and estimated for
                   the other indices.
@@ -1180,7 +1337,7 @@ export default function MethodologyPage() {
                       <tr className="border-b"><td className="p-2 font-medium">Bonds Global (USD)</td><td className="p-2">ICE US Treasury Core Bond Index</td><td className="p-2 text-slate-600">iShares U.S. Treasury Bond ETF</td></tr>
                       <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Global (EUR)</td><td className="p-2">Bloomberg Euro Treasury Bond Index</td><td className="p-2 text-slate-600">iShares Core € Govt Bond UCITS ETF. The index holds all euro area governments, so its yield includes the spread of France, Italy and Spain over Germany.</td></tr>
                       <tr className="border-b"><td className="p-2 font-medium">Bonds Global (CHF)</td><td className="p-2">SBI Domestic Government 7-15</td><td className="p-2 text-slate-600">iShares Swiss Domestic Government Bond 7-15 ETF</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds HY</td><td className="p-2">ICE BofA US High Yield Index</td><td className="p-2 text-slate-600">Index characteristics on the SPDR Portfolio High Yield Bond ETF page: option-adjusted spread and duration, average maturity, coupon and price. The yield is the US Treasury par yield at the index maturity (4.82%, US Treasury yield curve) plus the option-adjusted spread (3.59%). The yield to worst on the page is 8.50%.</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds HY</td><td className="p-2">ICE BofA US High Yield Index</td><td className="p-2 text-slate-600">Index characteristics on the SPDR Portfolio High Yield Bond ETF page: option-adjusted spread and duration, average maturity, coupon and price. The yield is the US Treasury par yield at the index maturity (US Treasury yield curve) plus the option-adjusted spread, rather than the yield to worst on the page.</td></tr>
                       <tr className="border-b"><td className="p-2 font-medium">Bonds EM</td><td className="p-2">J.P. Morgan EMBI Global Diversified Core Index</td><td className="p-2 text-slate-600">iShares J.P. Morgan USD Emerging Markets Bond ETF</td></tr>
                       <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Inflation Linked (USD)</td><td className="p-2">Bloomberg 1-10 Year U.S. Government Inflation-Linked Bond Index</td><td className="p-2 text-slate-600">Index characteristics on the SPDR Bloomberg 1-10 Year TIPS ETF page. That page gives no real yield, so the real yield is the US Treasury 5-year par real yield (2.71%), which matches the 4.6-year maturity of the index. A bond with the coupon and maturity of the index priced at that yield is worth 94.4, against a published index price of 94.41.</td></tr>
                       <tr className="border-b"><td className="p-2 font-medium">Bonds Inflation Linked (EUR)</td><td className="p-2">Bloomberg Euro Government Inflation-Linked Bond Index</td><td className="p-2 text-slate-600">iShares € Inflation Linked Govt Bond UCITS ETF</td></tr>
@@ -1193,10 +1350,14 @@ export default function MethodologyPage() {
                     <p className="text-sm text-blue-700">
                       <strong>Bonds Inflation Linked:</strong> Defaults are regime-specific. In USD base mode, the model uses
                       US TIPS assumptions; in EUR base mode, it uses EUR inflation-linked sovereign assumptions.
-                      Defaults (USD / EUR): current real yield 2.71% / 1.86%, duration 4.2 / 7.2 years, maturity
-                      4.6 / 7.8 years, fair real term premium 0.35% / 0.10%, inflation beta 1.00, index lag drag
-                      0.10% / 0.15%, liquidity/technical 0.05% / 0.10%, and the average real coupon
-                      (1.40% / 1.02%) and average price (94.41 / 93.9) that set the Income Return. The current real term premium is derived:
+                      Defaults (USD / EUR): current real yield {pct(ilUsd?.current_real_yield)} / {pct(ilEur?.current_real_yield)},
+                      duration {num(ilUsd?.duration)} / {num(ilEur?.duration)} years, maturity {num(ilUsd?.maturity)} /{' '}
+                      {num(ilEur?.maturity)} years, fair real term premium {pct(ilUsd?.fair_real_term_premium)} /{' '}
+                      {pct(ilEur?.fair_real_term_premium)}, inflation beta {fixed(ilUsd?.inflation_beta)} /{' '}
+                      {fixed(ilEur?.inflation_beta)}, index lag drag {pct(ilUsd?.index_lag_drag)} / {pct(ilEur?.index_lag_drag)},
+                      liquidity/technical {pct(ilUsd?.liquidity_technical)} / {pct(ilEur?.liquidity_technical)}, and the
+                      average real coupon ({pct(ilUsd?.coupon_rate)} / {pct(ilEur?.coupon_rate)}) and average price
+                      ({num(ilUsd?.price)} / {num(ilEur?.price)}) that set the Income Return. The current real term premium is derived:
                       Current Real Yield − (E[T-Bill] − E[Inflation]). <strong>Not offered in CHF base:</strong> Switzerland has no
                       domestic inflation-linked government bond market, so CHF results contain 9 asset classes.
                     </p>
@@ -1226,14 +1387,18 @@ export default function MethodologyPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="border-b"><td className="p-2 font-medium">Dividend Yield</td><td className="p-2 text-right">1.13%</td><td className="p-2 text-right">3.00%</td><td className="p-2 text-right">2.20%</td><td className="p-2 text-right">3.00%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Current CAEY (1/CAPE)</td><td className="p-2 text-right">2.48%</td><td className="p-2 text-right">5.50%</td><td className="p-2 text-right">5.50%</td><td className="p-2 text-right">6.50%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Fair CAEY</td><td className="p-2 text-right">5.00%</td><td className="p-2 text-right">5.50%</td><td className="p-2 text-right">5.00%</td><td className="p-2 text-right">6.00%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Implied CAPE (Current)</td><td className="p-2 text-right">40.3x</td><td className="p-2 text-right">18.2x</td><td className="p-2 text-right">18.2x</td><td className="p-2 text-right">15.4x</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Implied CAPE (Fair)</td><td className="p-2 text-right">20.0x</td><td className="p-2 text-right">18.2x</td><td className="p-2 text-right">20.0x</td><td className="p-2 text-right">16.7x</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Country Real EPS Growth</td><td className="p-2 text-right">1.80%</td><td className="p-2 text-right">1.20%</td><td className="p-2 text-right">0.80%</td><td className="p-2 text-right">3.00%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Regional EPS Growth</td><td className="p-2 text-right">1.60%</td><td className="p-2 text-right">1.60%</td><td className="p-2 text-right">1.60%</td><td className="p-2 text-right">2.80%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Blended EPS Growth</td><td className="p-2 text-right">1.70%</td><td className="p-2 text-right">1.40%</td><td className="p-2 text-right">1.20%</td><td className="p-2 text-right">2.90%</td></tr>
+                      <ValueRows
+                        rows={[
+                          ['Dividend Yield', equityCells((r) => pct(d?.equity[r]?.dividend_yield))],
+                          ['Current CAEY (1/CAPE)', equityCells((r) => pct(d?.equity[r]?.current_caey))],
+                          ['Fair CAEY', equityCells((r) => pct(d?.equity[r]?.fair_caey))],
+                          ['Implied CAPE (Current)', equityCells((r) => (d ? times(100 / d.equity[r].current_caey) : '…'))],
+                          ['Implied CAPE (Fair)', equityCells((r) => (d ? times(100 / d.equity[r].fair_caey) : '…'))],
+                          ['Country Real EPS Growth', equityCells((r) => pct(d?.equity[r]?.real_eps_growth))],
+                          ['Regional EPS Growth', equityCells((r) => pct(d?.equity[r]?.regional_eps_growth))],
+                          ['Blended EPS Growth', equityCells((r) => dec(engineValue(usd, `equity_${r}`, 'eps_blended_eps_growth')))],
+                        ]}
+                      />
                     </tbody>
                   </table>
                 </div>
@@ -1251,12 +1416,17 @@ export default function MethodologyPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="border-b"><td className="p-2 font-medium">Dividend Yield</td><td className="p-2 text-right">1.10%</td><td className="p-2 text-right">2.80%</td><td className="p-2 text-right">1.90%</td><td className="p-2 text-right">2.20%</td></tr>
-                      <tr className="border-b bg-purple-50"><td className="p-2 font-medium">Net Buyback Yield</td><td className="p-2 text-right">1.30%</td><td className="p-2 text-right">0.70%</td><td className="p-2 text-right">1.40%</td><td className="p-2 text-right">-0.60%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Revenue-GDP Wedge</td><td className="p-2 text-right">2.00%</td><td className="p-2 text-right">0.50%</td><td className="p-2 text-right">0.50%</td><td className="p-2 text-right">0.50%</td></tr>
-                      <tr className="border-b bg-purple-50"><td className="p-2 font-medium">Margin Change</td><td className="p-2 text-right">-0.50%</td><td className="p-2 text-right">0.00%</td><td className="p-2 text-right">+0.30%</td><td className="p-2 text-right">0.00%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Current Forward P/E</td><td className="p-2 text-right">21.3x</td><td className="p-2 text-right">14.9x</td><td className="p-2 text-right">21.9x</td><td className="p-2 text-right">11.7x</td></tr>
-                      <tr className="border-b bg-purple-50"><td className="p-2 font-medium">Target P/E</td><td className="p-2 text-right">22.7x</td><td className="p-2 text-right">16.4x</td><td className="p-2 text-right">22.1x</td><td className="p-2 text-right">15.0x</td></tr>
+                      <ValueRows
+                        stripe="bg-purple-50"
+                        rows={[
+                          ['Dividend Yield', equityCells((r) => pct(gk?.[r]?.dividend_yield))],
+                          ['Net Buyback Yield', equityCells((r) => pct(gk?.[r]?.net_buyback_yield))],
+                          ['Revenue-GDP Wedge', equityCells((r) => pct(gk?.[r]?.revenue_gdp_wedge))],
+                          ['Margin Change', equityCells((r) => pct(gk?.[r]?.margin_change))],
+                          ['Current Forward P/E', equityCells((r) => times(gk?.[r]?.current_pe))],
+                          ['Target P/E', equityCells((r) => times(gk?.[r]?.target_pe))],
+                        ]}
+                      />
                     </tbody>
                   </table>
                 </div>
@@ -1265,7 +1435,11 @@ export default function MethodologyPage() {
                   <CardContent className="pt-4">
                     <p className="text-sm text-purple-700">
                       <strong>Revenue Growth</strong> is not listed above because it is auto-computed from macro:
-                      Revenue Growth = Regional Inflation + Regional GDP + Wedge. For example, US default ≈ 3.00% + 1.20% + 2.00% = 6.20%.
+                      Revenue Growth = Regional Inflation + Regional GDP + Wedge. For example, US:{' '}
+                      {dec(engineValue(usdGK, 'equity_us', 'revenue_macro_inflation'))} +{' '}
+                      {dec(engineValue(usdGK, 'equity_us', 'revenue_macro_rgdp'))} +{' '}
+                      {dec(engineValue(usdGK, 'equity_us', 'revenue_revenue_gdp_wedge'))} ={' '}
+                      {dec(engineValue(usdGK, 'equity_us', 'revenue_revenue_growth_computed'))}.
                       The Revenue-GDP Wedge captures how corporate revenue growth differs from nominal GDP (e.g., US companies have global revenue exposure).
                     </p>
                   </CardContent>
@@ -1293,13 +1467,17 @@ export default function MethodologyPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="border-b"><td className="p-2 font-medium">Market (MKT-RF)</td><td className="p-2 text-right">0.30</td><td className="p-2 text-right">--</td><td className="p-2 text-right">E[US Equity] - E[T-Bill]</td><td className="p-2 text-right">Dynamic</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Size (SMB)</td><td className="p-2 text-right">0.10</td><td className="p-2 text-right">2.00%</td><td className="p-2 text-right">1.00%</td><td className="p-2 text-right">0.10%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Value (HML)</td><td className="p-2 text-right">0.05</td><td className="p-2 text-right">3.00%</td><td className="p-2 text-right">1.50%</td><td className="p-2 text-right">0.08%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Profitability (RMW)</td><td className="p-2 text-right">0.05</td><td className="p-2 text-right">2.50%</td><td className="p-2 text-right">1.25%</td><td className="p-2 text-right">0.06%</td></tr>
-                      <tr className="border-b"><td className="p-2 font-medium">Investment (CMA)</td><td className="p-2 text-right">0.05</td><td className="p-2 text-right">2.50%</td><td className="p-2 text-right">1.25%</td><td className="p-2 text-right">0.06%</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Momentum (UMD)</td><td className="p-2 text-right">0.10</td><td className="p-2 text-right">6.00%</td><td className="p-2 text-right">3.00%</td><td className="p-2 text-right">0.30%</td></tr>
-                      <tr className="border-b font-semibold"><td className="p-2">Trading Alpha</td><td className="p-2 text-right">--</td><td className="p-2 text-right">~2.00%</td><td className="p-2 text-right">1.00%</td><td className="p-2 text-right">1.00%</td></tr>
+                      <ValueRows
+                        rows={[
+                          ['Market (MKT-RF)', [fixed(d?.absolute_return.beta_market), '--', 'E[US Equity] - E[T-Bill]', 'Dynamic']],
+                          ['Size (SMB)', [fixed(d?.absolute_return.beta_size), '2.00%', '1.00%', dec(engineValue(usd, 'absolute_return', 'factor_size'))]],
+                          ['Value (HML)', [fixed(d?.absolute_return.beta_value), '3.00%', '1.50%', dec(engineValue(usd, 'absolute_return', 'factor_value'))]],
+                          ['Profitability (RMW)', [fixed(d?.absolute_return.beta_profitability), '2.50%', '1.25%', dec(engineValue(usd, 'absolute_return', 'factor_profitability'))]],
+                          ['Investment (CMA)', [fixed(d?.absolute_return.beta_investment), '2.50%', '1.25%', dec(engineValue(usd, 'absolute_return', 'factor_investment'))]],
+                          ['Momentum (UMD)', [fixed(d?.absolute_return.beta_momentum), '6.00%', '3.00%', dec(engineValue(usd, 'absolute_return', 'factor_momentum'))]],
+                        ]}
+                      />
+                      <tr className="border-b font-semibold"><td className="p-2">Trading Alpha</td><td className="p-2 text-right">--</td><td className="p-2 text-right">~2.00%</td><td className="p-2 text-right">{pct(d?.absolute_return.trading_alpha)}</td><td className="p-2 text-right">{pct(d?.absolute_return.trading_alpha)}</td></tr>
                     </tbody>
                   </table>
                 </div>
@@ -1308,8 +1486,8 @@ export default function MethodologyPage() {
                   <CardContent className="pt-4">
                     <p className="text-sm text-slate-700">
                       <strong>Total Return Formula:</strong> E[HF Return] = E[T-Bill] + Market Beta Contribution + Factor Premia + Trading Alpha.
-                      Factor premia use 50% of historical estimates. Trading alpha of 1.00% = 50% haircut on ~2% historical alpha
-                      to account for alpha decay, survivorship bias, and capacity constraints.
+                      Factor premia use 50% of historical estimates. The built-in trading alpha is a 50% haircut on ~2%
+                      historical alpha, to account for alpha decay, survivorship bias, and capacity constraints.
                     </p>
                   </CardContent>
                 </Card>
