@@ -85,6 +85,7 @@ export default function AdminRefreshPage() {
 
   // History state
   const [history, setHistory] = useState<RefreshHistoryEntry[]>([]);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
 
   // Progress state (for background job polling)
@@ -114,8 +115,9 @@ export default function AdminRefreshPage() {
     try {
       const data = await getRefreshHistory();
       setHistory(data.history);
-    } catch {
-      // History load failure is non-critical
+      setHistoryError(null);
+    } catch (err: any) {
+      setHistoryError(err.message || 'Could not load the history');
     }
   };
 
@@ -330,7 +332,11 @@ export default function AdminRefreshPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setShowHistory(!showHistory)}
+            onClick={() => {
+              // Reload on opening, so a failed first load doesn't stick
+              if (!showHistory) loadHistory();
+              setShowHistory(!showHistory);
+            }}
           >
             <History className="h-4 w-4 mr-1" />
             History
@@ -376,7 +382,7 @@ export default function AdminRefreshPage() {
               Research Current Market Data
             </h2>
             <p className="text-sm text-slate-500 mb-6 max-w-md mx-auto">
-              Use AI to research the latest market values for all {71} default assumptions.
+              Use AI to research the latest published values for the default assumptions.
               The results will be compared against current defaults so you can review
               and selectively apply changes.
             </p>
@@ -661,7 +667,14 @@ export default function AdminRefreshPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {history.length === 0 ? (
+            {historyError ? (
+              <div className="flex items-center gap-3">
+                <p className="text-sm text-red-600">Couldn&apos;t load the history: {historyError}</p>
+                <Button variant="outline" size="sm" onClick={loadHistory}>
+                  Try again
+                </Button>
+              </div>
+            ) : history.length === 0 ? (
               <p className="text-sm text-slate-500">No refresh history found.</p>
             ) : (
               <div className="space-y-3">
