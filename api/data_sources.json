@@ -13,18 +13,11 @@
     "category": "Macro",
     "subcategory": "US",
     "unit": "%",
-    "source_description": "BLS nonfarm business sector labor productivity growth. FRED series PRS85006092.",
-    "lookup_hint": "US labor productivity growth rate annual",
-    "source_url": "https://fred.stlouisfed.org/series/PRS85006092"
-  },
-  "macro.us.my_ratio": {
-    "display_name": "US MY Ratio",
-    "category": "Macro",
-    "subcategory": "US",
-    "unit": "x",
-    "source_description": "Misery index ratio. Ratio of unemployment to inflation used for equilibrium rate estimation.",
-    "lookup_hint": "US misery ratio (unemployment/inflation)",
-    "source_url": "https://fred.stlouisfed.org/series/UNRATE"
+    "source_description": "Return the consensus long-run real GDP growth rate in percentage points. The tool sets the model's productivity input from it (real GDP growth − population growth − demographic effect − adjustment), so the model's real GDP forecast equals the consensus figure. Do not return labour productivity.",
+    "lookup_hint": "Consensus long-run US real GDP growth: average annual growth expected over the next 10 years (CBO potential GDP projection, FOMC longer-run median, IMF WEO medium-term)",
+    "source_url": "https://www.cbo.gov/topics/budget/budget-and-economic-outlook",
+    "research_display_name": "US long-run real GDP growth (consensus)",
+    "derive": "productivity_from_rgdp"
   },
   "macro.us.current_headline_inflation": {
     "display_name": "US Current Headline CPI (YoY)",
@@ -40,8 +33,8 @@
     "category": "Macro",
     "subcategory": "US",
     "unit": "%",
-    "source_description": "Federal Reserve long-run inflation objective (PCE-based, typically 2%).",
-    "lookup_hint": "Federal Reserve long-run inflation target",
+    "source_description": "The model's inflation is CPI. The Federal Reserve's 2% target is for PCE inflation, which has run about 0.3 to 0.5 points below CPI. Use long-run CPI expectations (e.g. the 5y5y CPI breakeven or the SPF 10-year CPI forecast), or 2% plus the CPI-PCE gap.",
+    "lookup_hint": "Long-run expected US CPI inflation",
     "source_url": "https://www.federalreserve.gov/monetarypolicy.htm"
   },
   "macro.us.current_tbill": {
@@ -52,15 +45,6 @@
     "source_description": "US Treasury 3-month T-Bill rate. FRED series DTB3.",
     "lookup_hint": "Current US 3-month Treasury Bill yield",
     "source_url": "https://fred.stlouisfed.org/series/DTB3"
-  },
-  "macro.us.country_factor": {
-    "display_name": "US Country Factor",
-    "category": "Macro",
-    "subcategory": "US",
-    "unit": "%",
-    "source_description": "Country-specific adjustment factor for equilibrium rate estimation. US is the base (0%).",
-    "lookup_hint": "US country factor adjustment for T-Bill equilibrium (typically 0)",
-    "source_url": null
   },
   "macro.eurozone.population_growth": {
     "display_name": "Eurozone Population Growth",
@@ -76,18 +60,11 @@
     "category": "Macro",
     "subcategory": "Eurozone",
     "unit": "%",
-    "source_description": "Eurostat and OECD labor productivity data for Euro area.",
-    "lookup_hint": "Eurozone labor productivity growth rate",
-    "source_url": "https://data.oecd.org/lprdty/gdp-per-hour-worked.htm"
-  },
-  "macro.eurozone.my_ratio": {
-    "display_name": "Eurozone MY Ratio",
-    "category": "Macro",
-    "subcategory": "Eurozone",
-    "unit": "x",
-    "source_description": "Misery index ratio for Eurozone.",
-    "lookup_hint": "Eurozone misery ratio",
-    "source_url": "https://ec.europa.eu/eurostat/databrowser/view/une_rt_m/default/table"
+    "source_description": "Return the consensus long-run real GDP growth rate in percentage points. The tool sets the model's productivity input from it (real GDP growth − population growth − demographic effect − adjustment), so the model's real GDP forecast equals the consensus figure. Do not return labour productivity.",
+    "lookup_hint": "Consensus long-run euro area real GDP growth: average annual growth expected over the next 10 years (European Commission or ECB potential growth estimate, IMF WEO medium-term)",
+    "source_url": "https://www.imf.org/en/Publications/WEO",
+    "research_display_name": "Eurozone long-run real GDP growth (consensus)",
+    "derive": "productivity_from_rgdp"
   },
   "macro.eurozone.current_headline_inflation": {
     "display_name": "Eurozone Current HICP (YoY)",
@@ -116,15 +93,6 @@
     "lookup_hint": "Current ECB deposit facility rate or 3-month Euribor",
     "source_url": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/key_ecb_interest_rates/html/index.en.html"
   },
-  "macro.eurozone.country_factor": {
-    "display_name": "Eurozone Country Factor",
-    "category": "Macro",
-    "subcategory": "Eurozone",
-    "unit": "%",
-    "source_description": "Country-specific adjustment for Eurozone equilibrium rate.",
-    "lookup_hint": "Eurozone country factor adjustment",
-    "source_url": null
-  },
   "macro.japan.population_growth": {
     "display_name": "Japan Population Growth",
     "category": "Macro",
@@ -139,18 +107,11 @@
     "category": "Macro",
     "subcategory": "Japan",
     "unit": "%",
-    "source_description": "Japan Productivity Center and OECD data.",
-    "lookup_hint": "Japan labor productivity growth rate",
-    "source_url": "https://data.oecd.org/lprdty/gdp-per-hour-worked.htm"
-  },
-  "macro.japan.my_ratio": {
-    "display_name": "Japan MY Ratio",
-    "category": "Macro",
-    "subcategory": "Japan",
-    "unit": "x",
-    "source_description": "Misery index ratio for Japan.",
-    "lookup_hint": "Japan misery ratio",
-    "source_url": "https://www.stat.go.jp/english/data/roudou/index.html"
+    "source_description": "Return the consensus long-run real GDP growth rate in percentage points. The tool sets the model's productivity input from it (real GDP growth − population growth − demographic effect − adjustment), so the model's real GDP forecast equals the consensus figure. Do not return labour productivity.",
+    "lookup_hint": "Consensus long-run Japan real GDP growth: average annual growth expected over the next 10 years (Bank of Japan potential growth estimate, IMF WEO medium-term)",
+    "source_url": "https://www.imf.org/en/Publications/WEO",
+    "research_display_name": "Japan long-run real GDP growth (consensus)",
+    "derive": "productivity_from_rgdp"
   },
   "macro.japan.current_headline_inflation": {
     "display_name": "Japan Current CPI (YoY)",
@@ -179,15 +140,6 @@
     "lookup_hint": "Current Bank of Japan policy rate",
     "source_url": "https://www.boj.or.jp/en/statistics/boj/other/discount/index.htm"
   },
-  "macro.japan.country_factor": {
-    "display_name": "Japan Country Factor",
-    "category": "Macro",
-    "subcategory": "Japan",
-    "unit": "%",
-    "source_description": "Country-specific adjustment for Japan equilibrium rate.",
-    "lookup_hint": "Japan country factor adjustment",
-    "source_url": null
-  },
   "macro.em.population_growth": {
     "display_name": "EM Population Growth",
     "category": "Macro",
@@ -202,18 +154,11 @@
     "category": "Macro",
     "subcategory": "Emerging Markets",
     "unit": "%",
-    "source_description": "World Bank, IMF, and Conference Board Total Economy Database.",
-    "lookup_hint": "Emerging markets labor productivity growth rate",
-    "source_url": "https://data.worldbank.org/indicator/SL.GDP.PCAP.EM.KD"
-  },
-  "macro.em.my_ratio": {
-    "display_name": "EM MY Ratio",
-    "category": "Macro",
-    "subcategory": "Emerging Markets",
-    "unit": "x",
-    "source_description": "Misery index ratio for EM aggregate.",
-    "lookup_hint": "Emerging markets misery ratio",
-    "source_url": "https://www.imf.org/en/Publications/WEO"
+    "source_description": "Return the consensus long-run real GDP growth rate in percentage points. The tool sets the model's productivity input from it (real GDP growth − population growth − demographic effect − adjustment), so the model's real GDP forecast equals the consensus figure. Do not return labour productivity.",
+    "lookup_hint": "Consensus long-run real GDP growth of emerging market economies: average annual growth expected over the next 10 years (IMF WEO medium-term for emerging market and developing economies)",
+    "source_url": "https://www.imf.org/en/Publications/WEO",
+    "research_display_name": "EM long-run real GDP growth (consensus)",
+    "derive": "productivity_from_rgdp"
   },
   "macro.em.current_headline_inflation": {
     "display_name": "EM Current Headline Inflation",
@@ -242,15 +187,6 @@
     "lookup_hint": "Current emerging markets weighted policy rate",
     "source_url": "https://tradingeconomics.com/country-list/interest-rate"
   },
-  "macro.em.country_factor": {
-    "display_name": "EM Country Factor",
-    "category": "Macro",
-    "subcategory": "Emerging Markets",
-    "unit": "%",
-    "source_description": "Country-specific adjustment for EM equilibrium rate.",
-    "lookup_hint": "Emerging markets country factor adjustment",
-    "source_url": null
-  },
   "bonds.global.usd.current_yield": {
     "display_name": "Global Bonds (USD) Current Yield",
     "category": "Bonds",
@@ -274,9 +210,11 @@
     "category": "Bonds",
     "subcategory": "Global (USD)",
     "unit": "%",
-    "source_description": "Estimated long-run fair term premium at the index maturity (a 10-year fair premium scaled by maturity / 10). The current term premium is derived by the model from the current yield.",
-    "lookup_hint": "Long-run average 10-year US Treasury term premium",
-    "source_url": "https://www.newyorkfed.org/research/data_indicators/term-premia-tabs"
+    "source_description": "Return the 10-year term premium in percentage points, not scaled. The tool scales it to the index maturity (× maturity ÷ 10) before it is stored as the fair term premium.",
+    "lookup_hint": "Long-run average 10-year US Treasury term premium (e.g. ACM or Kim-Wright model estimates)",
+    "source_url": "https://www.newyorkfed.org/research/data_indicators/term-premia-tabs",
+    "research_display_name": "US 10-year fair term premium",
+    "derive": "fair_tp_from_10y"
   },
   "bonds.global.eur.current_yield": {
     "display_name": "Global Bonds (EUR) Current Yield",
@@ -301,9 +239,11 @@
     "category": "Bonds",
     "subcategory": "Global (EUR)",
     "unit": "%",
-    "source_description": "Estimated long-run fair term premium at the index maturity (a 10-year fair premium scaled by maturity / 10). The current term premium is derived by the model from the current yield.",
-    "lookup_hint": "Long-run average 10-year euro area government bond term premium",
-    "source_url": null
+    "source_description": "Return the 10-year term premium in percentage points, not scaled. The tool scales it to the index maturity (× maturity ÷ 10) before it is stored as the fair term premium.",
+    "lookup_hint": "Long-run average 10-year euro area government bond term premium (e.g. ACM or Kim-Wright model estimates)",
+    "source_url": null,
+    "research_display_name": "EUR 10-year fair term premium",
+    "derive": "fair_tp_from_10y"
   },
   "bonds.global.chf.current_yield": {
     "display_name": "Global Bonds (CHF) Current Yield",
@@ -328,9 +268,11 @@
     "category": "Bonds",
     "subcategory": "Global (CHF)",
     "unit": "%",
-    "source_description": "Estimated long-run fair term premium at the index maturity (a 10-year fair premium scaled by maturity / 10). The current term premium is derived by the model from the current yield.",
-    "lookup_hint": "Long-run average 10-year Swiss government bond term premium",
-    "source_url": null
+    "source_description": "Return the 10-year term premium in percentage points, not scaled. The tool scales it to the index maturity (× maturity ÷ 10) before it is stored as the fair term premium.",
+    "lookup_hint": "Long-run average 10-year Swiss government bond term premium (e.g. ACM or Kim-Wright model estimates)",
+    "source_url": null,
+    "research_display_name": "CHF 10-year fair term premium",
+    "derive": "fair_tp_from_10y"
   },
   "bonds.hy.current_yield": {
     "display_name": "High Yield Current Yield",
@@ -382,8 +324,8 @@
     "category": "Bonds",
     "subcategory": "High Yield",
     "unit": "%",
-    "source_description": "Moody's trailing 12-month speculative-grade default rate.",
-    "lookup_hint": "Current US high yield trailing 12-month default rate",
+    "source_description": "Moody's or S&P long-run average annual speculative-grade default rate (issuer-weighted, since the 1980s). The model charges it in every year of the 10-year horizon, so it must be a long-run average, not the current trailing 12-month rate.",
+    "lookup_hint": "Long-run average annual US high yield (speculative-grade) default rate",
     "source_url": "https://fred.stlouisfed.org/series/DRSFRMACBS"
   },
   "bonds.hy.recovery_rate": {
@@ -533,15 +475,6 @@
     "lookup_hint": "US equity regional dilution-adjusted EPS growth",
     "source_url": "https://www.researchaffiliates.com/asset-allocation-interactive"
   },
-  "equity.us.reversion_speed": {
-    "display_name": "US Valuation Reversion Speed",
-    "category": "Equity",
-    "subcategory": "US",
-    "unit": "%",
-    "source_description": "Model parameter controlling CAEY mean-reversion dampening. 100% = full reversion.",
-    "lookup_hint": "Valuation reversion dampener for US equity CAEY mean reversion",
-    "source_url": null
-  },
   "equity.europe.dividend_yield": {
     "display_name": "Europe Equity Dividend Yield",
     "category": "Equity",
@@ -589,15 +522,6 @@
     "source_description": "Regional EPS dilution/accretion adjustment for Europe.",
     "lookup_hint": "European equity regional dilution-adjusted EPS growth",
     "source_url": "https://www.researchaffiliates.com/asset-allocation-interactive"
-  },
-  "equity.europe.reversion_speed": {
-    "display_name": "Europe Valuation Reversion Speed",
-    "category": "Equity",
-    "subcategory": "Europe",
-    "unit": "%",
-    "source_description": "Model parameter controlling CAEY mean-reversion dampening. 100% = full reversion.",
-    "lookup_hint": "Valuation reversion dampener for European equity CAEY mean reversion",
-    "source_url": null
   },
   "equity.japan.dividend_yield": {
     "display_name": "Japan Equity Dividend Yield",
@@ -647,15 +571,6 @@
     "lookup_hint": "Japanese equity regional dilution-adjusted EPS growth",
     "source_url": "https://www.researchaffiliates.com/asset-allocation-interactive"
   },
-  "equity.japan.reversion_speed": {
-    "display_name": "Japan Valuation Reversion Speed",
-    "category": "Equity",
-    "subcategory": "Japan",
-    "unit": "%",
-    "source_description": "Model parameter controlling CAEY mean-reversion dampening. 100% = full reversion.",
-    "lookup_hint": "Valuation reversion dampener for Japanese equity CAEY mean reversion",
-    "source_url": null
-  },
   "equity.em.dividend_yield": {
     "display_name": "EM Equity Dividend Yield",
     "category": "Equity",
@@ -703,15 +618,6 @@
     "source_description": "Regional EPS dilution/accretion adjustment for EM.",
     "lookup_hint": "EM equity regional dilution-adjusted EPS growth",
     "source_url": "https://www.researchaffiliates.com/asset-allocation-interactive"
-  },
-  "equity.em.reversion_speed": {
-    "display_name": "EM Valuation Reversion Speed",
-    "category": "Equity",
-    "subcategory": "Emerging Markets",
-    "unit": "%",
-    "source_description": "Model parameter controlling CAEY mean-reversion dampening. 100% = full reversion.",
-    "lookup_hint": "Valuation reversion dampener for EM equity CAEY mean reversion",
-    "source_url": null
   },
   "absolute_return.trading_alpha": {
     "display_name": "Absolute Return Trading Alpha",
@@ -790,8 +696,8 @@
     "category": "Equity (GK)",
     "subcategory": "US",
     "unit": "x",
-    "source_description": "S&P 500 12-month forward price-to-earnings ratio. FactSet, Yardeni Research.",
-    "lookup_hint": "S&P 500 forward price to earnings PE ratio current",
+    "source_description": "S&P 500 12-month forward price-to-earnings ratio (consensus forward earnings, e.g. IBES or FactSet). The target P/E must be the long-run average of this same series.",
+    "lookup_hint": "S&P 500 12-month forward P/E ratio, latest value",
     "source_url": "https://www.yardeni.com/pub/yaborowth.pdf"
   },
   "equity_gk.us.target_pe": {
@@ -799,8 +705,8 @@
     "category": "Equity (GK)",
     "subcategory": "US",
     "unit": "x",
-    "source_description": "Long-run equilibrium forward P/E for the S&P 500. Based on historical average (~17-18x) and current structural factors.",
-    "lookup_hint": "S&P 500 long-term average forward PE ratio equilibrium",
+    "source_description": "Average of the S&P 500 12-month forward P/E over the last 20 years. It must be the same measure and index as the current forward P/E (not a trailing or Shiller P/E), so the gap between the two is a valuation view and not a difference of definitions.",
+    "lookup_hint": "S&P 500 12-month forward P/E ratio, average over the last 20 years",
     "source_url": "https://www.yardeni.com/pub/yaborowth.pdf"
   },
   "equity_gk.us.margin_change": {
@@ -835,8 +741,8 @@
     "category": "Equity (GK)",
     "subcategory": "Europe",
     "unit": "x",
-    "source_description": "MSCI Europe 12-month forward P/E ratio.",
-    "lookup_hint": "MSCI Europe forward PE ratio current",
+    "source_description": "MSCI Europe 12-month forward price-to-earnings ratio (consensus forward earnings, e.g. IBES or FactSet). The target P/E must be the long-run average of this same series.",
+    "lookup_hint": "MSCI Europe 12-month forward P/E ratio, latest value",
     "source_url": null
   },
   "equity_gk.europe.target_pe": {
@@ -844,8 +750,8 @@
     "category": "Equity (GK)",
     "subcategory": "Europe",
     "unit": "x",
-    "source_description": "Long-run equilibrium forward P/E for European equities.",
-    "lookup_hint": "MSCI Europe long-term average forward PE ratio",
+    "source_description": "Average of the MSCI Europe 12-month forward P/E over the last 20 years. It must be the same measure and index as the current forward P/E (not a trailing or Shiller P/E), so the gap between the two is a valuation view and not a difference of definitions.",
+    "lookup_hint": "MSCI Europe 12-month forward P/E ratio, average over the last 20 years",
     "source_url": null
   },
   "equity_gk.europe.margin_change": {
@@ -880,8 +786,8 @@
     "category": "Equity (GK)",
     "subcategory": "Japan",
     "unit": "x",
-    "source_description": "MSCI Japan 12-month forward P/E ratio.",
-    "lookup_hint": "MSCI Japan forward PE ratio current",
+    "source_description": "MSCI Japan 12-month forward price-to-earnings ratio (consensus forward earnings, e.g. IBES or FactSet). The target P/E must be the long-run average of this same series.",
+    "lookup_hint": "MSCI Japan 12-month forward P/E ratio, latest value",
     "source_url": null
   },
   "equity_gk.japan.target_pe": {
@@ -889,8 +795,8 @@
     "category": "Equity (GK)",
     "subcategory": "Japan",
     "unit": "x",
-    "source_description": "Long-run equilibrium forward P/E for Japanese equities.",
-    "lookup_hint": "MSCI Japan long-term average forward PE ratio",
+    "source_description": "Average of the MSCI Japan 12-month forward P/E over the last 20 years. It must be the same measure and index as the current forward P/E (not a trailing or Shiller P/E), so the gap between the two is a valuation view and not a difference of definitions.",
+    "lookup_hint": "MSCI Japan 12-month forward P/E ratio, average over the last 20 years",
     "source_url": null
   },
   "equity_gk.japan.margin_change": {
@@ -925,8 +831,8 @@
     "category": "Equity (GK)",
     "subcategory": "EM",
     "unit": "x",
-    "source_description": "MSCI Emerging Markets 12-month forward P/E ratio.",
-    "lookup_hint": "MSCI Emerging Markets forward PE ratio current",
+    "source_description": "MSCI Emerging Markets 12-month forward price-to-earnings ratio (consensus forward earnings, e.g. IBES or FactSet). The target P/E must be the long-run average of this same series.",
+    "lookup_hint": "MSCI Emerging Markets 12-month forward P/E ratio, latest value",
     "source_url": null
   },
   "equity_gk.em.target_pe": {
@@ -934,8 +840,8 @@
     "category": "Equity (GK)",
     "subcategory": "EM",
     "unit": "x",
-    "source_description": "Long-run equilibrium forward P/E for Emerging Market equities.",
-    "lookup_hint": "MSCI Emerging Markets long-term average forward PE ratio",
+    "source_description": "Average of the MSCI Emerging Markets 12-month forward P/E over the last 20 years. It must be the same measure and index as the current forward P/E (not a trailing or Shiller P/E), so the gap between the two is a valuation view and not a difference of definitions.",
+    "lookup_hint": "MSCI Emerging Markets 12-month forward P/E ratio, average over the last 20 years",
     "source_url": null
   },
   "equity_gk.em.margin_change": {

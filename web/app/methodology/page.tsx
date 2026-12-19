@@ -25,6 +25,8 @@ import {
   engineReturn,
 } from '@/hooks/useMethodologyData';
 import type { MacroRegion, MacroInputs, EquityRegion } from '@/lib/types';
+import { DefaultField, DefaultFieldGroup, DefaultsEditor } from '@/components/methodology/DefaultsEditor';
+import { useAuthStore } from '@/stores/authStore';
 
 // Tabs of the Default Assumptions section, addressable as ?defaults=<key>
 // (the dashboard's breakdown links here, e.g. ?defaults=constants#default-assumptions)
@@ -56,7 +58,7 @@ const addAll = (vs: (number | undefined)[]) =>
   vs.every((v) => v !== undefined) ? (vs as number[]).reduce((a, b) => a + b, 0) : undefined;
 
 /** Table rows of live values: a label and one cell per column */
-function ValueRows({ rows, stripe = 'bg-slate-50' }: { rows: [ReactNode, string[]][]; stripe?: string }) {
+function ValueRows({ rows, stripe = 'bg-slate-50' }: { rows: [ReactNode, ReactNode[]][]; stripe?: string }) {
   return (
     <>
       {rows.map(([label, cells], i) => (
@@ -85,21 +87,37 @@ export default function MethodologyPage() {
 
   // Every default and worked example on this page is read from the API, so the page
   // shows the values the calculator uses (built in, or saved by the quarterly refresh)
+  type GlobalField = 'current_yield' | 'duration' | 'maturity' | 'fair_term_premium' | 'coupon_rate' | 'price';
   const live = useMethodologyData();
   const { d, gk, usd, usdGK, eur, chf } = live;
+  const isSuperUser = useAuthStore((state) => state.isSuperUser);
   const defaultsStatus =
     live.state === 'loading'
       ? 'Loading the defaults in use…'
       : live.state === 'error'
       ? 'Could not load the defaults from the API: figures show … until it answers.'
       : live.updatedAt
-      ? `Defaults last updated ${fmtDate(live.updatedAt)} by the quarterly assumption refresh.`
-      : 'These are the built-in defaults: no quarterly refresh has been applied.';
+      ? `Defaults last updated ${fmtDate(live.updatedAt)} by the admin.`
+      : 'These are the built-in defaults: the admin has not changed any.';
+
+  // A default in the Default Assumptions tables: its value, or an input for the admin
+  const F = (path: string, f: (v: unknown) => string, unit = '') => (
+    <DefaultField path={path} format={f} unit={unit} />
+  );
+  const pctF = (v: unknown) => pct(v);
+  const macroFields = (field: keyof MacroInputs, f: (v: unknown) => string = pctF, unit = '%') =>
+    MACRO_REGIONS.map(([r]) => F(`macro.${r}.${field}`, f, unit));
+  const globalFields = (field: GlobalField, f: (v: unknown) => string, unit: string) => (
+    <DefaultFieldGroup
+      items={GLOBAL_REGIMES.map((g) => ({ label: g.toUpperCase(), path: `bonds.global.${g}.${field}` }))}
+      format={f}
+      unit={unit}
+    />
+  );
   const macroList = (field: keyof MacroInputs) =>
     MACRO_REGIONS.map(([r, label]) => `${label}: ${pct(d?.macro[r]?.[field])}`).join(', ');
   const macroCells = (field: keyof MacroInputs, f: (v: unknown) => string = (v) => pct(v)) =>
     MACRO_REGIONS.map(([r]) => f(d?.macro[r]?.[field]));
-  type GlobalField = 'current_yield' | 'duration' | 'maturity' | 'fair_term_premium' | 'coupon_rate' | 'price';
   const globalTriple = (field: GlobalField, f: (v: unknown) => string) =>
     GLOBAL_REGIMES.map((g) => f(d?.bonds.global[g]?.[field])).join(' / ');
   const equityCells = (f: (r: EquityRegion) => string) => EQUITY_REGIONS.map(f);
@@ -1137,11 +1155,13 @@ export default function MethodologyPage() {
           <Table className="h-6 w-6" />
           Default Assumptions
         </h2>
-        <p className="mb-6 text-slate-600">
-          Complete list of the default input assumptions the calculator uses now: the built-in values, as updated by
-          the quarterly assumption refresh. {defaultsStatus} Users can override any of these inputs in the dashboard.
+        <p className="mb-4 text-slate-600">
+          Complete list of the default input assumptions the calculator uses now. {defaultsStatus} Only the admin
+          changes the defaults: by applying the quarterly assumption refresh or by editing them here. Users can
+          override any input in the dashboard for their own scenarios, which leaves the defaults unchanged.
         </p>
 
+        <DefaultsEditor defaults={d ? { ...d, equity_gk: gk } : null} isAdmin={isSuperUser} onSaved={live.reload}>
         <Tabs value={defaultsTab} onValueChange={setSelectedTab} className="w-full">
           <TabsList className="grid w-full grid-cols-3 md:grid-cols-6 h-auto">
             <TabsTrigger value="macro-defaults">Macro</TabsTrigger>
@@ -1175,13 +1195,13 @@ export default function MethodologyPage() {
                     <tbody>
                       <ValueRows
                         rows={[
-                          ['Current Headline Inflation', macroCells('current_headline_inflation')],
-                          ['Long-Term Inflation Target', macroCells('long_term_inflation')],
-                          ['Current T-Bill Rate', macroCells('current_tbill')],
-                          ['Country Factor', macroCells('country_factor')],
-                          ['Population Growth', macroCells('population_growth')],
-                          ['Productivity Growth', macroCells('productivity_growth')],
-                          ['MY Ratio (Middle/Young)', macroCells('my_ratio', (v) => fixed(v))],
+                          ['Current Headline Inflation', macroFields('current_headline_inflation')],
+                          ['Long-Term Inflation Target', macroFields('long_term_inflation')],
+                          ['Current T-Bill Rate', macroFields('current_tbill')],
+                          ['Country Factor', macroFields('country_factor')],
+                          ['Population Growth', macroFields('population_growth')],
+                          ['Productivity Growth', macroFields('productivity_growth')],
+                          ['MY Ratio (Middle/Young)', macroFields('my_ratio', (v) => fixed(v), '')],
                         ]}
                       />
                     </tbody>
@@ -1222,10 +1242,10 @@ export default function MethodologyPage() {
                       Users can override these forecasts directly, which takes priority over the building block computation.
                     </p>
                     <p className="text-sm text-blue-700 mt-2">
-                      <strong>* Switzerland (CHF base only):</strong> calibrated mid-2026 from FSO CPI (0.5% YoY),
-                      SNB policy rate (0%, SARON ≈ −0.04%), FSO population growth (0.7%) and productivity (~1.0%),
-                      with a 1.0% long-term inflation anchor (SNB price-stability range 0–2%). The strongly negative
-                      country factor (−1.20%) reflects the safe-haven franc: Swiss short rates sit structurally below
+                      <strong>* Switzerland (CHF base only):</strong> the built-in values were calibrated mid-2026
+                      from FSO CPI (0.5% YoY), SNB policy rate (0%, SARON ≈ −0.04%), FSO population growth (0.7%) and
+                      productivity (~1.0%), with a 1.0% long-term inflation anchor (SNB price-stability range 0–2%). The
+                      strongly negative country factor reflects the safe-haven franc: Swiss short rates sit structurally below
                       the GDP + inflation equilibrium. Switzerland is excluded from the Global GDP weights and only
                       affects results in CHF base.
                     </p>
@@ -1255,12 +1275,12 @@ export default function MethodologyPage() {
                     <tbody>
                       <ValueRows
                         rows={[
-                          ['Current Yield', [globalTriple('current_yield', pct), pct(d?.bonds.hy.current_yield), pct(d?.bonds.em.current_yield)]],
-                          ['Duration (years)', [globalTriple('duration', num), num(d?.bonds.hy.duration), num(d?.bonds.em.duration)]],
-                          ['Maturity (years)', [globalTriple('maturity', num), num(d?.bonds.hy.maturity), num(d?.bonds.em.maturity)]],
+                          ['Current Yield', [globalFields('current_yield', pctF, '%'), F('bonds.hy.current_yield', pctF, '%'), F('bonds.em.current_yield', pctF, '%')]],
+                          ['Duration (years)', [globalFields('duration', num, 'y'), F('bonds.hy.duration', num, 'y'), F('bonds.em.duration', num, 'y')]],
+                          ['Maturity (years)', [globalFields('maturity', num, 'y'), F('bonds.hy.maturity', num, 'y'), F('bonds.em.maturity', num, 'y')]],
                           [
                             <>Fair Term Premium <span className="font-normal text-slate-500">(at index maturity)</span></>,
-                            [globalTriple('fair_term_premium', pct), pct(d?.bonds.hy.fair_term_premium), pct(d?.bonds.em.fair_term_premium)],
+                            [globalFields('fair_term_premium', pctF, '%'), F('bonds.hy.fair_term_premium', pctF, '%'), F('bonds.em.fair_term_premium', pctF, '%')],
                           ],
                           [
                             <>Current Term Premium <span className="font-normal text-slate-500">(derived, not an input)</span></>,
@@ -1270,18 +1290,18 @@ export default function MethodologyPage() {
                               dec(em('yield_current_term_premium')),
                             ],
                           ],
-                          ['Credit Spread', ['--', pct(d?.bonds.hy.credit_spread), '--']],
-                          ['Fair Credit Spread', ['--', pct(d?.bonds.hy.fair_credit_spread), '--']],
-                          ['Default Rate', ['--', pct(d?.bonds.hy.default_rate), pct(d?.bonds.em.default_rate)]],
-                          ['Recovery Rate', ['--', pct(d?.bonds.hy.recovery_rate, 1), pct(d?.bonds.em.recovery_rate, 1)]],
+                          ['Credit Spread', ['--', F('bonds.hy.credit_spread', pctF, '%'), '--']],
+                          ['Fair Credit Spread', ['--', F('bonds.hy.fair_credit_spread', pctF, '%'), '--']],
+                          ['Default Rate', ['--', F('bonds.hy.default_rate', pctF, '%'), F('bonds.em.default_rate', pctF, '%')]],
+                          ['Recovery Rate', ['--', F('bonds.hy.recovery_rate', (v) => pct(v, 1), '%'), F('bonds.em.recovery_rate', (v) => pct(v, 1), '%')]],
                           ['Annual Credit Loss', ['0.00%', dec(hy('credit_credit_loss')), dec(em('credit_credit_loss'))]],
                           [
                             <>Avg Coupon <span className="font-normal text-slate-500">(Income Return only)</span></>,
-                            [globalTriple('coupon_rate', pct), pct(d?.bonds.hy.coupon_rate), pct(d?.bonds.em.coupon_rate)],
+                            [globalFields('coupon_rate', pctF, '%'), F('bonds.hy.coupon_rate', pctF, '%'), F('bonds.em.coupon_rate', pctF, '%')],
                           ],
                           [
                             <>Avg Price <span className="font-normal text-slate-500">(% of par, Income Return only)</span></>,
-                            [globalTriple('price', num), num(d?.bonds.hy.price), num(d?.bonds.em.price)],
+                            [globalFields('price', num, ''), F('bonds.hy.price', num), F('bonds.em.price', num)],
                           ],
                         ]}
                       />
@@ -1315,6 +1335,44 @@ export default function MethodologyPage() {
                   </CardContent>
                 </Card>
 
+                <h4 className="font-semibold mt-6 mb-2">Bonds Inflation Linked</h4>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm border-collapse">
+                    <thead>
+                      <tr className="bg-slate-800 text-white">
+                        <th className="p-2 text-left">Input</th>
+                        <th className="p-2 text-right">USD (US TIPS)</th>
+                        <th className="p-2 text-right">EUR</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <ValueRows
+                        rows={[
+                          ['Current Real Yield', (['usd', 'eur'] as const).map((g) => F(`bonds.inflation_linked.${g}.current_real_yield`, pctF, '%'))],
+                          ['Duration (years)', (['usd', 'eur'] as const).map((g) => F(`bonds.inflation_linked.${g}.duration`, num, 'y'))],
+                          ['Maturity (years)', (['usd', 'eur'] as const).map((g) => F(`bonds.inflation_linked.${g}.maturity`, num, 'y'))],
+                          ['Fair Real Term Premium', (['usd', 'eur'] as const).map((g) => F(`bonds.inflation_linked.${g}.fair_real_term_premium`, pctF, '%'))],
+                          [
+                            <>Current Real Term Premium <span className="font-normal text-slate-500">(derived, not an input)</span></>,
+                            [dec(il('real_current_real_term_premium')), dec(engineValue(eur, 'inflation_linked', 'real_current_real_term_premium'))],
+                          ],
+                          ['Inflation Beta', (['usd', 'eur'] as const).map((g) => F(`bonds.inflation_linked.${g}.inflation_beta`, (v) => fixed(v)))],
+                          ['Index Lag Drag', (['usd', 'eur'] as const).map((g) => F(`bonds.inflation_linked.${g}.index_lag_drag`, pctF, '%'))],
+                          ['Liquidity/Technical', (['usd', 'eur'] as const).map((g) => F(`bonds.inflation_linked.${g}.liquidity_technical`, pctF, '%'))],
+                          [
+                            <>Avg Real Coupon <span className="font-normal text-slate-500">(Income Return only)</span></>,
+                            (['usd', 'eur'] as const).map((g) => F(`bonds.inflation_linked.${g}.coupon_rate`, pctF, '%')),
+                          ],
+                          [
+                            <>Avg Price <span className="font-normal text-slate-500">(% of par, Income Return only)</span></>,
+                            (['usd', 'eur'] as const).map((g) => F(`bonds.inflation_linked.${g}.price`, num)),
+                          ],
+                        ]}
+                      />
+                    </tbody>
+                  </table>
+                </div>
+
                 <h4 className="font-semibold mt-6 mb-2">Where the bond defaults come from</h4>
                 <p className="text-sm text-slate-600 mb-2">
                   Yield, duration, maturity and coupon of each bucket describe one reference index. The built-in values
@@ -1339,7 +1397,7 @@ export default function MethodologyPage() {
                       <tr className="border-b"><td className="p-2 font-medium">Bonds Global (CHF)</td><td className="p-2">SBI Domestic Government 7-15</td><td className="p-2 text-slate-600">iShares Swiss Domestic Government Bond 7-15 ETF</td></tr>
                       <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds HY</td><td className="p-2">ICE BofA US High Yield Index</td><td className="p-2 text-slate-600">Index characteristics on the SPDR Portfolio High Yield Bond ETF page: option-adjusted spread and duration, average maturity, coupon and price. The yield is the US Treasury par yield at the index maturity (US Treasury yield curve) plus the option-adjusted spread, rather than the yield to worst on the page.</td></tr>
                       <tr className="border-b"><td className="p-2 font-medium">Bonds EM</td><td className="p-2">J.P. Morgan EMBI Global Diversified Core Index</td><td className="p-2 text-slate-600">iShares J.P. Morgan USD Emerging Markets Bond ETF</td></tr>
-                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Inflation Linked (USD)</td><td className="p-2">Bloomberg 1-10 Year U.S. Government Inflation-Linked Bond Index</td><td className="p-2 text-slate-600">Index characteristics on the SPDR Bloomberg 1-10 Year TIPS ETF page. That page gives no real yield, so the real yield is the US Treasury 5-year par real yield (2.71%), which matches the 4.6-year maturity of the index. A bond with the coupon and maturity of the index priced at that yield is worth 94.4, against a published index price of 94.41.</td></tr>
+                      <tr className="border-b bg-slate-50"><td className="p-2 font-medium">Bonds Inflation Linked (USD)</td><td className="p-2">Bloomberg 1-10 Year U.S. Government Inflation-Linked Bond Index</td><td className="p-2 text-slate-600">Index characteristics on the SPDR Bloomberg 1-10 Year TIPS ETF page. That page gives no real yield, so the real yield is the US Treasury 5-year par real yield, which matches the 4.6-year maturity of the index. A bond with the coupon and maturity of the index priced at that yield is worth 94.4, against a published index price of 94.41.</td></tr>
                       <tr className="border-b"><td className="p-2 font-medium">Bonds Inflation Linked (EUR)</td><td className="p-2">Bloomberg Euro Government Inflation-Linked Bond Index</td><td className="p-2 text-slate-600">iShares € Inflation Linked Govt Bond UCITS ETF</td></tr>
                     </tbody>
                   </table>
@@ -1348,16 +1406,9 @@ export default function MethodologyPage() {
                 <Card className="bg-blue-50 border-blue-200 mt-4">
                   <CardContent className="pt-4">
                     <p className="text-sm text-blue-700">
-                      <strong>Bonds Inflation Linked:</strong> Defaults are regime-specific. In USD base mode, the model uses
-                      US TIPS assumptions; in EUR base mode, it uses EUR inflation-linked sovereign assumptions.
-                      Defaults (USD / EUR): current real yield {pct(ilUsd?.current_real_yield)} / {pct(ilEur?.current_real_yield)},
-                      duration {num(ilUsd?.duration)} / {num(ilEur?.duration)} years, maturity {num(ilUsd?.maturity)} /{' '}
-                      {num(ilEur?.maturity)} years, fair real term premium {pct(ilUsd?.fair_real_term_premium)} /{' '}
-                      {pct(ilEur?.fair_real_term_premium)}, inflation beta {fixed(ilUsd?.inflation_beta)} /{' '}
-                      {fixed(ilEur?.inflation_beta)}, index lag drag {pct(ilUsd?.index_lag_drag)} / {pct(ilEur?.index_lag_drag)},
-                      liquidity/technical {pct(ilUsd?.liquidity_technical)} / {pct(ilEur?.liquidity_technical)}, and the
-                      average real coupon ({pct(ilUsd?.coupon_rate)} / {pct(ilEur?.coupon_rate)}) and average price
-                      ({num(ilUsd?.price)} / {num(ilEur?.price)}) that set the Income Return. The current real term premium is derived:
+                      <strong>Bonds Inflation Linked:</strong> Defaults are regime-specific (table above). In USD base mode,
+                      the model uses US TIPS assumptions; in EUR base mode, it uses EUR inflation-linked sovereign assumptions.
+                      The average real coupon and average price set the Income Return. The current real term premium is derived:
                       Current Real Yield − (E[T-Bill] − E[Inflation]). <strong>Not offered in CHF base:</strong> Switzerland has no
                       domestic inflation-linked government bond market, so CHF results contain 9 asset classes.
                     </p>
@@ -1389,14 +1440,15 @@ export default function MethodologyPage() {
                     <tbody>
                       <ValueRows
                         rows={[
-                          ['Dividend Yield', equityCells((r) => pct(d?.equity[r]?.dividend_yield))],
-                          ['Current CAEY (1/CAPE)', equityCells((r) => pct(d?.equity[r]?.current_caey))],
-                          ['Fair CAEY', equityCells((r) => pct(d?.equity[r]?.fair_caey))],
+                          ['Dividend Yield', EQUITY_REGIONS.map((r) => F(`equity.${r}.dividend_yield`, pctF, '%'))],
+                          ['Current CAEY (1/CAPE)', EQUITY_REGIONS.map((r) => F(`equity.${r}.current_caey`, pctF, '%'))],
+                          ['Fair CAEY', EQUITY_REGIONS.map((r) => F(`equity.${r}.fair_caey`, pctF, '%'))],
                           ['Implied CAPE (Current)', equityCells((r) => (d ? times(100 / d.equity[r].current_caey) : '…'))],
                           ['Implied CAPE (Fair)', equityCells((r) => (d ? times(100 / d.equity[r].fair_caey) : '…'))],
-                          ['Country Real EPS Growth', equityCells((r) => pct(d?.equity[r]?.real_eps_growth))],
-                          ['Regional EPS Growth', equityCells((r) => pct(d?.equity[r]?.regional_eps_growth))],
+                          ['Country Real EPS Growth', EQUITY_REGIONS.map((r) => F(`equity.${r}.real_eps_growth`, pctF, '%'))],
+                          ['Regional EPS Growth', EQUITY_REGIONS.map((r) => F(`equity.${r}.regional_eps_growth`, pctF, '%'))],
                           ['Blended EPS Growth', equityCells((r) => dec(engineValue(usd, `equity_${r}`, 'eps_blended_eps_growth')))],
+                          ['Reversion Speed', EQUITY_REGIONS.map((r) => F(`equity.${r}.reversion_speed`, (v) => pct(v, 0), '%'))],
                         ]}
                       />
                     </tbody>
@@ -1419,12 +1471,12 @@ export default function MethodologyPage() {
                       <ValueRows
                         stripe="bg-purple-50"
                         rows={[
-                          ['Dividend Yield', equityCells((r) => pct(gk?.[r]?.dividend_yield))],
-                          ['Net Buyback Yield', equityCells((r) => pct(gk?.[r]?.net_buyback_yield))],
-                          ['Revenue-GDP Wedge', equityCells((r) => pct(gk?.[r]?.revenue_gdp_wedge))],
-                          ['Margin Change', equityCells((r) => pct(gk?.[r]?.margin_change))],
-                          ['Current Forward P/E', equityCells((r) => times(gk?.[r]?.current_pe))],
-                          ['Target P/E', equityCells((r) => times(gk?.[r]?.target_pe))],
+                          ['Dividend Yield', EQUITY_REGIONS.map((r) => F(`equity_gk.${r}.dividend_yield`, pctF, '%'))],
+                          ['Net Buyback Yield', EQUITY_REGIONS.map((r) => F(`equity_gk.${r}.net_buyback_yield`, pctF, '%'))],
+                          ['Revenue-GDP Wedge', EQUITY_REGIONS.map((r) => F(`equity_gk.${r}.revenue_gdp_wedge`, pctF, '%'))],
+                          ['Margin Change', EQUITY_REGIONS.map((r) => F(`equity_gk.${r}.margin_change`, pctF, '%'))],
+                          ['Current Forward P/E', EQUITY_REGIONS.map((r) => F(`equity_gk.${r}.current_pe`, (v) => times(v), 'x'))],
+                          ['Target P/E', EQUITY_REGIONS.map((r) => F(`equity_gk.${r}.target_pe`, (v) => times(v), 'x'))],
                         ]}
                       />
                     </tbody>
@@ -1469,15 +1521,15 @@ export default function MethodologyPage() {
                     <tbody>
                       <ValueRows
                         rows={[
-                          ['Market (MKT-RF)', [fixed(d?.absolute_return.beta_market), '--', 'E[US Equity] - E[T-Bill]', 'Dynamic']],
-                          ['Size (SMB)', [fixed(d?.absolute_return.beta_size), '2.00%', '1.00%', dec(engineValue(usd, 'absolute_return', 'factor_size'))]],
-                          ['Value (HML)', [fixed(d?.absolute_return.beta_value), '3.00%', '1.50%', dec(engineValue(usd, 'absolute_return', 'factor_value'))]],
-                          ['Profitability (RMW)', [fixed(d?.absolute_return.beta_profitability), '2.50%', '1.25%', dec(engineValue(usd, 'absolute_return', 'factor_profitability'))]],
-                          ['Investment (CMA)', [fixed(d?.absolute_return.beta_investment), '2.50%', '1.25%', dec(engineValue(usd, 'absolute_return', 'factor_investment'))]],
-                          ['Momentum (UMD)', [fixed(d?.absolute_return.beta_momentum), '6.00%', '3.00%', dec(engineValue(usd, 'absolute_return', 'factor_momentum'))]],
+                          ['Market (MKT-RF)', [F('absolute_return.beta_market', (v) => fixed(v)), '--', 'E[US Equity] - E[T-Bill]', 'Dynamic']],
+                          ['Size (SMB)', [F('absolute_return.beta_size', (v) => fixed(v)), '2.00%', '1.00%', dec(engineValue(usd, 'absolute_return', 'factor_size'))]],
+                          ['Value (HML)', [F('absolute_return.beta_value', (v) => fixed(v)), '3.00%', '1.50%', dec(engineValue(usd, 'absolute_return', 'factor_value'))]],
+                          ['Profitability (RMW)', [F('absolute_return.beta_profitability', (v) => fixed(v)), '2.50%', '1.25%', dec(engineValue(usd, 'absolute_return', 'factor_profitability'))]],
+                          ['Investment (CMA)', [F('absolute_return.beta_investment', (v) => fixed(v)), '2.50%', '1.25%', dec(engineValue(usd, 'absolute_return', 'factor_investment'))]],
+                          ['Momentum (UMD)', [F('absolute_return.beta_momentum', (v) => fixed(v)), '6.00%', '3.00%', dec(engineValue(usd, 'absolute_return', 'factor_momentum'))]],
                         ]}
                       />
-                      <tr className="border-b font-semibold"><td className="p-2">Trading Alpha</td><td className="p-2 text-right">--</td><td className="p-2 text-right">~2.00%</td><td className="p-2 text-right">{pct(d?.absolute_return.trading_alpha)}</td><td className="p-2 text-right">{pct(d?.absolute_return.trading_alpha)}</td></tr>
+                      <tr className="border-b font-semibold"><td className="p-2">Trading Alpha</td><td className="p-2 text-right">--</td><td className="p-2 text-right">~2.00%</td><td className="p-2 text-right">{F('absolute_return.trading_alpha', pctF, '%')}</td><td className="p-2 text-right">{pct(d?.absolute_return.trading_alpha)}</td></tr>
                     </tbody>
                   </table>
                 </div>
@@ -1581,6 +1633,7 @@ export default function MethodologyPage() {
             </Card>
           </TabsContent>
         </Tabs>
+        </DefaultsEditor>
       </section>
 
       {/* FAQ */}
