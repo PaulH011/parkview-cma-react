@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -22,7 +22,7 @@ import { useCalculation } from '@/hooks/useCalculation';
 import { useInputStore } from '@/stores/inputStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useNavStore } from '@/stores/navStore';
-import type { InputTab } from '@/lib/types';
+import type { InputTab, MacroRegion } from '@/lib/types';
 import { getLastRefresh, getDefaultsStatus } from '@/lib/api';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -75,6 +75,8 @@ export default function Dashboard() {
   const equityModelType = useInputStore((state) => state.equityModelType);
   const absoluteReturn = useInputStore((state) => state.absoluteReturn);
   const advancedMode = useInputStore((state) => state.advancedMode);
+  const getOverrides = useInputStore((state) => state.getOverrides);
+  const syncMacroComputed = useInputStore((state) => state.syncMacroComputed);
   // Controlled so a breakdown chip can open the tab that holds its input
   const activeInputTab = useNavStore((state) => state.activeTab);
   const setActiveInputTab = useNavStore((state) => state.setActiveTab);
@@ -135,13 +137,35 @@ export default function Dashboard() {
     checkQuarterlyRefresh();
   }, [isSuperUser]);
 
-  // Recalculate when inputs change (debounced)
+  // Recalculate when what is sent to the engine changes (debounced). Keyed on
+  // the overrides, so refreshing a forecast box below doesn't recalculate.
+  const overridesKey = useMemo(
+    () => JSON.stringify(getOverrides()),
+    // The input values getOverrides reads; listed so the key updates as they change
+    [macro, bonds, equity, equityGK, equityModelType, absoluteReturn, getOverrides], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   useEffect(() => {
     const timeout = setTimeout(() => {
       calculate();
     }, 500);
     return () => clearTimeout(timeout);
-  }, [macro, bonds, equity, equityGK, equityModelType, absoluteReturn, baseCurrency]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [overridesKey, equityModelType, baseCurrency]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Show the model's 10-year forecasts in the forecast boxes the user hasn't
+  // typed in, so they always match the results (e.g. E[T-Bill] after a change
+  // to E[Inflation]). Boxes the user typed in keep their value.
+  useEffect(() => {
+    if (!results?.macro_forecasts) return;
+    const regions = useInputStore.getState().macro;
+    for (const [region, f] of Object.entries(results.macro_forecasts)) {
+      if (!(region in regions) || !f) continue;
+      syncMacroComputed(region as MacroRegion, {
+        inflation_forecast: Math.round(f.inflation * 10000) / 100,
+        rgdp_growth: Math.round(f.rgdp_growth * 10000) / 100,
+        tbill_forecast: Math.round(f.tbill_rate * 10000) / 100,
+      });
+    }
+  }, [results, syncMacroComputed]);
 
   return (
     <div className="space-y-6">
