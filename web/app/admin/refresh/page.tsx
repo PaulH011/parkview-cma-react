@@ -92,6 +92,8 @@ export default function AdminRefreshPage() {
 
   // Error state
   const [error, setError] = useState<string | null>(null);
+  // Batches that failed in a run that otherwise completed (label -> reason)
+  const [failedBatches, setFailedBatches] = useState<Record<string, string>>({});
 
   // Check access
   useEffect(() => {
@@ -134,6 +136,7 @@ export default function AdminRefreshPage() {
     setIsResearching(true);
     setIsTestMode(testMode);
     setComparisons([]);
+    setFailedBatches({});
     setAccepted({});
     setApplyResult(null);
     setProgress(null);
@@ -157,6 +160,14 @@ export default function AdminRefreshPage() {
 
           if (status.status === 'completed' && status.result) {
             setComparisons(status.result.comparisons);
+            setFailedBatches(
+              Object.fromEntries(
+                (status.result.failed_batches ?? []).map((label) => [
+                  label,
+                  status.result?.batch_errors?.[label] ?? 'Unknown error',
+                ])
+              )
+            );
             setLogId(status.result.log_id);
             setResearchedAt(status.result.researched_at);
 
@@ -420,10 +431,27 @@ export default function AdminRefreshPage() {
                       </Badge>
                     ))}
                     {progress.failed_batches.map((label) => (
-                      <Badge key={label} variant="destructive" className="text-xs">
+                      <Badge
+                        key={label}
+                        variant="destructive"
+                        className="text-xs"
+                        title={progress.batch_errors?.[label]}
+                      >
                         <XCircle className="h-3 w-3 mr-1" />
                         {label}
                       </Badge>
+                    ))}
+                  </div>
+                )}
+
+                {/* Why each failed batch failed */}
+                {progress.failed_batches.length > 0 && progress.batch_errors && (
+                  <div className="text-left text-xs text-red-700 bg-red-50 border border-red-200 rounded p-2 space-y-1">
+                    {progress.failed_batches.map((label) => (
+                      <p key={label} className="break-words">
+                        <span className="font-medium">{label}:</span>{' '}
+                        {progress.batch_errors?.[label] ?? 'Unknown error'}
+                      </p>
                     ))}
                   </div>
                 )}
@@ -444,6 +472,24 @@ export default function AdminRefreshPage() {
       {/* Comparison Grid */}
       {comparisons.length > 0 && !isResearching && (
         <>
+          {/* Batches that failed: their assumptions show the current value */}
+          {Object.keys(failedBatches).length > 0 && (
+            <Card className="border-amber-200 bg-amber-50">
+              <CardContent className="py-3 text-sm text-amber-800 space-y-1">
+                <p className="font-medium">
+                  {Object.keys(failedBatches).length} research batch
+                  {Object.keys(failedBatches).length === 1 ? '' : 'es'} failed. Their assumptions show the current
+                  value with low confidence. Re-research to try again.
+                </p>
+                {Object.entries(failedBatches).map(([label, reason]) => (
+                  <p key={label} className="text-xs break-words">
+                    <span className="font-medium">{label}:</span> {reason}
+                  </p>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
           {/* Controls Bar */}
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div className="flex items-center gap-3">

@@ -104,6 +104,10 @@ export interface ResearchResult {
   comparisons: ResearchComparison[];
   total_assumptions: number;
   is_test: boolean;
+  /** Batches that failed; their assumptions keep the current value */
+  failed_batches?: string[];
+  /** Reason each failed batch failed, keyed by batch label */
+  batch_errors?: Record<string, string>;
 }
 
 export interface ResearchProgress {
@@ -112,6 +116,8 @@ export interface ResearchProgress {
   current_label: string;
   completed_batches: string[];
   failed_batches: string[];
+  /** Reason each failed batch failed, keyed by batch label */
+  batch_errors?: Record<string, string>;
   phase: 'starting' | 'researching' | 'waiting';
 }
 
