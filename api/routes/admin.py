@@ -164,6 +164,41 @@ def _split_into_batches(data_sources: Dict[str, Any]) -> List[Dict[str, Any]]:
     return [groups[k] for k in order if k in groups]
 
 
+def _parse_batch_json(text_parts: List[str], expected_keys) -> Dict[str, Any]:
+    """
+    Parse the JSON object in Claude's answer.
+
+    With web search on, the answer arrives as several text blocks: the API
+    splits the text wherever a citation starts or ends, which can be inside a
+    JSON string. The blocks are one continuous text, so they are joined with
+    no separator (a newline inside a JSON string makes it invalid). Any text
+    before or after the object, or a code fence around it, is skipped.
+    """
+    joined = "".join(text_parts)
+    candidates = []
+    fence = re.search(r"```(?:json)?\s*\n?(.*?)```", joined, re.DOTALL)
+    if fence:
+        candidates.append(fence.group(1))
+    candidates.append(joined)
+
+    expected = set(expected_keys)
+    decoder = json.JSONDecoder(strict=False)  # tolerate raw control characters in strings
+    last_error: Optional[Exception] = None
+    for text in candidates:
+        start = text.find("{")
+        while start != -1:
+            try:
+                obj, _ = decoder.raw_decode(text, start)
+            except json.JSONDecodeError as e:
+                last_error = e
+            else:
+                # The outer object is keyed by assumption keys; skip inner objects
+                if isinstance(obj, dict) and (not expected or expected & set(obj)):
+                    return obj
+            start = text.find("{", start + 1)
+    raise ValueError(f"Could not read JSON in Claude's answer ({last_error or 'no JSON object found'})")
+
+
 def _research_single_batch(
     client,
     batch_sources: Dict[str, Any],
@@ -299,31 +334,13 @@ Return ONLY valid JSON (no markdown, no code fences, no explanation) with the st
                 })
 
             # Extract JSON from collected text
-            ai_response_text = "\n".join(all_text_parts)
-            logger.info("Collected text length: %d chars", len(ai_response_text))
+            collected = "".join(all_text_parts)
+            logger.info("Collected text length: %d chars in %d blocks", len(collected), len(all_text_parts))
 
-            if not ai_response_text.strip():
+            if not collected.strip():
                 raise ValueError("No text content returned from Claude — response may have been empty or all search blocks")
 
-            cleaned = ai_response_text.strip()
-
-            # Strip markdown code fences
-            if "```" in cleaned:
-                fence_match = re.search(r"```(?:json)?\s*\n?(.*?)```", cleaned, re.DOTALL)
-                if fence_match:
-                    cleaned = fence_match.group(1).strip()
-
-            # Extract JSON object
-            if not cleaned.startswith("{"):
-                brace_start = cleaned.find("{")
-                if brace_start != -1:
-                    cleaned = cleaned[brace_start:]
-            if not cleaned.endswith("}"):
-                brace_end = cleaned.rfind("}")
-                if brace_end != -1:
-                    cleaned = cleaned[: brace_end + 1]
-
-            result = json.loads(cleaned)
+            result = _parse_batch_json(all_text_parts, batch_sources.keys())
             logger.info("Parsed %d keys from response", len(result))
             return result
 
@@ -331,14 +348,12 @@ Return ONLY valid JSON (no markdown, no code fences, no explanation) with the st
             last_error = e
             error_str = str(e)
             logger.warning("Batch attempt %d failed: %s", attempt + 1, error_str[:200])
-            # Retry on rate limit errors OR empty responses (may be transient)
-            is_retryable = (
-                "rate_limit" in error_str
-                or "429" in error_str
-                or "No text content returned" in error_str
-            )
+            # Retry on rate limits, and on empty or unreadable answers (the
+            # next answer may be fine). ValueError includes JSON errors.
+            is_rate_limit = type(e).__name__ == "RateLimitError" or "rate_limit" in error_str or "429" in error_str
+            is_retryable = is_rate_limit or isinstance(e, ValueError)
             if is_retryable and attempt < max_retries:
-                wait = 70 if "rate_limit" in error_str or "429" in error_str else 30
+                wait = 70 if is_rate_limit else 30
                 logger.info("Waiting %ds before retry...", wait)
                 time.sleep(wait)
                 continue
@@ -506,6 +521,8 @@ def _run_research_job(job_id: str, email: str, is_test: bool):
             "comparisons": comparisons,
             "total_assumptions": len(comparisons),
             "is_test": is_test,
+            "failed_batches": failed_batches,
+            "batch_errors": batch_errors,
         }
         logger.info("Job %s: COMPLETED with %d comparisons", job_id[:8], len(comparisons))
 
