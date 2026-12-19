@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { useInputStore } from '@/stores/inputStore';
 import { useNavStore } from '@/stores/navStore';
 import { useMacroPreview } from '@/hooks/useMacroPreview';
@@ -44,8 +44,7 @@ const REGIONS_CHF: { key: MacroRegion; label: string }[] = [
 ];
 
 function MacroRegionInputs({ region }: { region: MacroRegion }) {
-  const { macro, setMacroValue, syncMacroComputed, isMacroDirty, advancedMode, getActiveDefaults } =
-    useInputStore();
+  const { macro, setMacroValue, isMacroDirty, advancedMode, getActiveDefaults } = useInputStore();
   const { computed, hasChanges, conflicts } = useMacroPreview(region);
 
   const inputs = macro[region];
@@ -58,21 +57,8 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
     }
   };
 
-  // Auto-sync non-dirty direct forecast fields with computed values
-  // When building blocks change, the computed preview updates, and we
-  // reflect those new values in the direct forecast fields (unless the
-  // user has explicitly overridden them)
-  useEffect(() => {
-    if (!computed) return;
-
-    const computedValues: Partial<Record<string, number>> = {
-      rgdp_growth: Math.round(computed.rgdp_growth * 10000) / 100,
-      inflation_forecast: Math.round(computed.inflation * 10000) / 100,
-      tbill_forecast: Math.round(computed.tbill * 10000) / 100,
-    };
-
-    syncMacroComputed(region, computedValues);
-  }, [computed, region, syncMacroComputed]);
+  // The forecast boxes the user hasn't typed in show the model's own forecasts:
+  // the dashboard copies them from each calculation (see app/page.tsx)
 
   // Build breakdown for GDP
   const gdpBreakdown = computed
