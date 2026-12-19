@@ -11,6 +11,7 @@ import type {
   EquityRegion,
   EquityInputsGK,
 } from './types';
+import { getSupabaseClient } from './supabase';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -93,6 +94,18 @@ export async function calculateMacroPreview(
 
 // ---- Admin Endpoints ----
 
+/**
+ * Headers for an admin request: the signed-in user's Supabase session token.
+ * The backend checks the token with Supabase and reads the email from it.
+ */
+async function adminHeaders(): Promise<Record<string, string>> {
+  const supabase = getSupabaseClient();
+  const { data } = supabase ? await supabase.auth.getSession() : { data: { session: null } };
+  const token = data.session?.access_token;
+  if (!token) throw new Error('Not signed in. Sign in again.');
+  return { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+}
+
 export interface ResearchComparison {
   key: string;
   display_name: string;
@@ -148,6 +161,8 @@ export interface AppliedChange {
   display_name?: string;
   unit?: string | null;
   also_applied_to?: string[];
+  /** 'manual' when the admin typed the value in (methodology page) */
+  source?: 'manual';
 }
 
 export interface RefreshHistoryEntry {
@@ -164,16 +179,10 @@ export interface RefreshHistoryEntry {
  * Start AI research as a background job (super user only).
  * Returns a job_id — poll with getResearchStatus() for progress.
  */
-export async function startResearch(
-  userEmail: string,
-  isTest: boolean = false
-): Promise<{ job_id: string }> {
+export async function startResearch(isTest: boolean = false): Promise<{ job_id: string }> {
   return fetchAPI('/api/admin/research-defaults', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-User-Email': userEmail,
-    },
+    headers: await adminHeaders(),
     body: JSON.stringify({ is_test: isTest }),
   });
 }
@@ -189,7 +198,6 @@ export async function getResearchStatus(jobId: string): Promise<ResearchJobStatu
  * Apply accepted changes to defaults (super user only)
  */
 export async function applyDefaults(
-  userEmail: string,
   acceptedChanges: Array<{ key: string; new_value: number }>,
   isTest: boolean = false
 ): Promise<{
@@ -201,10 +209,7 @@ export async function applyDefaults(
 }> {
   return fetchAPI('/api/admin/apply-defaults', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-User-Email': userEmail,
-    },
+    headers: await adminHeaders(),
     body: JSON.stringify({
       accepted_changes: acceptedChanges,
       is_test: isTest,
@@ -213,30 +218,36 @@ export async function applyDefaults(
 }
 
 /**
+ * Save default values the admin typed in (super user only).
+ * Keys are dot paths into the defaults, e.g. "macro.eurozone.current_headline_inflation";
+ * values are in the units of /api/defaults/all (percentage points, years, ratios).
+ */
+export async function editDefaults(
+  changes: Array<{ key: string; new_value: number }>
+): Promise<{ success: boolean; changes_applied: number; updated_at: string }> {
+  return fetchAPI('/api/admin/edit-defaults', {
+    method: 'POST',
+    headers: await adminHeaders(),
+    body: JSON.stringify({ changes }),
+  });
+}
+
+/**
  * Revert to original hardcoded defaults (super user only)
  */
-export async function revertDefaults(
-  userEmail: string
-): Promise<{ success: boolean; message: string }> {
+export async function revertDefaults(): Promise<{ success: boolean; message: string }> {
   return fetchAPI('/api/admin/revert-defaults', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-User-Email': userEmail,
-    },
+    headers: await adminHeaders(),
   });
 }
 
 /**
  * Get refresh history (super user only)
  */
-export async function getRefreshHistory(
-  userEmail: string
-): Promise<{ history: RefreshHistoryEntry[] }> {
+export async function getRefreshHistory(): Promise<{ history: RefreshHistoryEntry[] }> {
   return fetchAPI('/api/admin/refresh-history', {
-    headers: {
-      'X-User-Email': userEmail,
-    },
+    headers: await adminHeaders(),
   });
 }
 

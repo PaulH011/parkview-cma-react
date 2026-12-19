@@ -6,7 +6,7 @@
 
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { calculateFull, getDefaults, getDefaultsStatus } from '@/lib/api';
 import type { AllInputs, CalculateResponse, EquityInputsGK, EquityRegion } from '@/lib/types';
 
@@ -35,8 +35,10 @@ const EMPTY: MethodologyData = {
   chf: null,
 };
 
-export function useMethodologyData(): MethodologyData {
+export function useMethodologyData(): MethodologyData & { reload: () => void } {
   const [data, setData] = useState<MethodologyData>(EMPTY);
+  // Bumped to load again (after the admin saves new defaults)
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,9 +65,10 @@ export function useMethodologyData(): MethodologyData {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [version]);
 
-  return data;
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  return { ...data, reload };
 }
 
 // ---------------------------------------------------------------- formatting

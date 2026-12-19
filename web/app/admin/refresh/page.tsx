@@ -112,7 +112,7 @@ export default function AdminRefreshPage() {
   const loadHistory = async () => {
     if (!user?.email) return;
     try {
-      const data = await getRefreshHistory(user.email);
+      const data = await getRefreshHistory();
       setHistory(data.history);
     } catch {
       // History load failure is non-critical
@@ -143,7 +143,7 @@ export default function AdminRefreshPage() {
 
     try {
       // 1. Start the background job (returns immediately)
-      const { job_id } = await startResearch(user.email, testMode);
+      const { job_id } = await startResearch(testMode);
 
       // 2. Poll for status every 10 seconds
       const pollInterval = 10_000;
@@ -240,7 +240,7 @@ export default function AdminRefreshPage() {
       }));
 
     try {
-      const result = await applyDefaults(user.email, changes, isTestMode);
+      const result = await applyDefaults(changes, isTestMode);
       const skipped = result.skipped?.length
         ? ` Skipped ${result.skipped.length} the model no longer uses (${result.skipped.join(', ')}).`
         : '';
@@ -263,7 +263,7 @@ export default function AdminRefreshPage() {
     setError(null);
 
     try {
-      await revertDefaults(user.email);
+      await revertDefaults();
       setApplyResult('Reverted to original hardcoded defaults.');
       loadHistory();
     } catch (err: any) {
@@ -665,7 +665,13 @@ export default function AdminRefreshPage() {
               <p className="text-sm text-slate-500">No refresh history found.</p>
             ) : (
               <div className="space-y-3">
-                {history.map((entry) => (
+                {history.map((entry) => {
+                  // Values the admin typed in on the methodology page
+                  const isManual =
+                    Array.isArray(entry.applied_changes_json) &&
+                    entry.applied_changes_json.length > 0 &&
+                    entry.applied_changes_json.every((ch) => ch.source === 'manual');
+                  return (
                   <div key={entry.id} className="p-3 rounded-lg bg-slate-50">
                   <div className="flex items-center justify-between">
                     <div>
@@ -679,7 +685,9 @@ export default function AdminRefreshPage() {
                     <div className="flex items-center gap-2">
                       <Badge
                         variant={
-                          entry.status === 'applied'
+                          isManual
+                            ? 'outline'
+                            : entry.status === 'applied'
                             ? 'default'
                             : entry.status === 'test'
                             ? 'secondary'
@@ -688,7 +696,7 @@ export default function AdminRefreshPage() {
                             : 'destructive'
                         }
                       >
-                        {entry.status}
+                        {isManual ? 'manual edit' : entry.status}
                       </Badge>
                       {entry.applied_changes_json && !('action' in entry.applied_changes_json) && (
                         <span className="text-xs text-slate-500">
@@ -740,7 +748,8 @@ export default function AdminRefreshPage() {
                     </details>
                   )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </CardContent>
