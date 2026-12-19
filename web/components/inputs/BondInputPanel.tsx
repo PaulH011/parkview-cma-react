@@ -146,9 +146,9 @@ function DerivedTermPremiumNote({ formula }: { formula: string }) {
 }
 
 function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | 'inflation_linked'> }) {
-  const { bonds, setBondValue, advancedMode } = useInputStore();
+  const { bonds, setBondValue, advancedMode, getActiveDefaults } = useInputStore();
   const inputs = bonds[bondType];
-  const defaults = DEFAULT_INPUTS.bonds[bondType];
+  const defaults = getActiveDefaults().bonds[bondType];
 
   const handleChange = (key: keyof BondInputs, value: string) => {
     const numValue = parseFloat(value);
@@ -340,11 +340,12 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
 }
 
 function BondGlobalInputs() {
-  const { bonds, setBondGlobalValue, advancedMode, baseCurrency } = useInputStore();
+  const { bonds, setBondGlobalValue, advancedMode, baseCurrency, getActiveDefaults } = useInputStore();
   const activeRegime = baseCurrency === 'usd' ? 'usd' : baseCurrency;
   // Fetched defaults may predate the CHF regime — fall back to hardcoded
   const inputs = bonds.global[activeRegime] ?? DEFAULT_INPUTS.bonds.global[activeRegime];
-  const defaults = DEFAULT_INPUTS.bonds.global[activeRegime];
+  const defaults =
+    getActiveDefaults().bonds.global[activeRegime] ?? DEFAULT_INPUTS.bonds.global[activeRegime];
 
   const handleChange = (key: keyof BondGlobalRegimeInputs, value: string) => {
     const numValue = parseFloat(value);
@@ -439,10 +440,10 @@ function BondGlobalInputs() {
 }
 
 function InflationLinkedInputs() {
-  const { bonds, setInflationLinkedValue, advancedMode, baseCurrency } = useInputStore();
+  const { bonds, setInflationLinkedValue, advancedMode, baseCurrency, getActiveDefaults } = useInputStore();
   const activeRegime = baseCurrency === 'eur' ? 'eur' : 'usd';
   const inputs = bonds.inflation_linked[activeRegime];
-  const defaults = DEFAULT_INPUTS.bonds.inflation_linked[activeRegime];
+  const defaults = getActiveDefaults().bonds.inflation_linked[activeRegime];
 
   const handleChange = (key: keyof typeof inputs, value: string) => {
     const numValue = parseFloat(value);

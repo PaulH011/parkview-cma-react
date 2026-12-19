@@ -5,6 +5,7 @@ Exposes all default input values for the frontend.
 Loads dynamically from Supabase if available, with fallback to hardcoded values.
 """
 
+import copy
 import os
 import time
 import json
@@ -275,8 +276,13 @@ INPUT_DEFAULTS_GK_EQUITY = {
     },
 }
 
+# Everything a saved default can replace: the inputs above plus the
+# Grinold-Kroner equity inputs (kept under "equity_gk")
+BASE_DEFAULTS: Dict[str, Any] = {**INPUT_DEFAULTS, "equity_gk": INPUT_DEFAULTS_GK_EQUITY}
+
 # ---- In-memory cache for Supabase defaults ----
 _cached_defaults: Optional[Dict[str, Any]] = None
+_cached_updated_at: Optional[str] = None
 _cache_timestamp: float = 0.0
 _CACHE_TTL_SECONDS = 300  # 5 minutes
 
@@ -307,18 +313,19 @@ def _get_supabase_client():
 
 def invalidate_defaults_cache():
     """Invalidate the in-memory cache so next request fetches fresh data."""
-    global _cached_defaults, _cache_timestamp
+    global _cached_defaults, _cached_updated_at, _cache_timestamp
     _cached_defaults = None
+    _cached_updated_at = None
     _cache_timestamp = 0.0
 
 
 def get_current_defaults() -> Dict[str, Any]:
     """
     Get the current defaults, loading from Supabase if available.
-    Falls back to hardcoded INPUT_DEFAULTS.
-    Results are cached in memory with a 5-minute TTL.
+    Saved values (quarterly refresh) are merged onto BASE_DEFAULTS.
+    Falls back to BASE_DEFAULTS. Cached in memory with a 5-minute TTL.
     """
-    global _cached_defaults, _cache_timestamp
+    global _cached_defaults, _cached_updated_at, _cache_timestamp
 
     now = time.time()
 
@@ -330,14 +337,15 @@ def get_current_defaults() -> Dict[str, Any]:
     try:
         client = _get_supabase_client()
         if client:
-            result = client.table("default_assumptions").select("defaults_json").eq("id", 1).execute()
+            result = client.table("default_assumptions").select("defaults_json, updated_at").eq("id", 1).execute()
             if result.data and len(result.data) > 0:
                 db_defaults = result.data[0]["defaults_json"]
                 if isinstance(db_defaults, str):
                     db_defaults = json.loads(db_defaults)
-                # Merge DB defaults onto hardcoded defaults so newly added keys
-                # are always available even before DB schema/default refresh.
-                _cached_defaults = _deep_merge(INPUT_DEFAULTS, db_defaults)
+                # Merge saved values onto the code defaults so fields the
+                # refresh never touched keep their code values
+                _cached_defaults = _with_computed_forecasts(_deep_merge(BASE_DEFAULTS, db_defaults or {}))
+                _cached_updated_at = result.data[0].get("updated_at")
                 _cache_timestamp = now
                 logger.info("Loaded defaults from Supabase")
                 return _cached_defaults
@@ -345,9 +353,143 @@ def get_current_defaults() -> Dict[str, Any]:
         logger.warning("Could not load from Supabase, using hardcoded: %s", e)
 
     # Fallback to hardcoded
-    _cached_defaults = INPUT_DEFAULTS
+    _cached_defaults = BASE_DEFAULTS
+    _cached_updated_at = None
     _cache_timestamp = now
     return _cached_defaults
+
+
+def get_defaults_updated_at() -> Optional[str]:
+    """When the saved defaults were last changed, or None if the code defaults are in use."""
+    get_current_defaults()
+    return _cached_updated_at
+
+
+# Fields the model calculates itself; used directly only when a user sets them
+_DIRECT_FORECAST_KEYS = {"inflation_forecast", "rgdp_growth", "tbill_forecast"}
+
+
+def _changed_fields(current: Dict[str, Any], base: Dict[str, Any], keep_as_is: set) -> Dict[str, Any]:
+    """Fields whose value differs from base, converted to model units (÷100 unless in keep_as_is)."""
+    out: Dict[str, Any] = {}
+    for key, value in current.items():
+        base_value = base.get(key)
+        if not isinstance(value, (int, float)) or not isinstance(base_value, (int, float)):
+            continue
+        if abs(value - base_value) > 1e-9:
+            out[key] = value if key in keep_as_is else value / 100
+    return out
+
+
+def engine_default_updates(equity_model: str = "ra") -> Dict[str, Any]:
+    """
+    The saved defaults that differ from the code defaults, in the engine's
+    override structure and units (decimals), for CMEEngine(default_updates=...).
+    """
+    current = get_current_defaults()
+    if current is BASE_DEFAULTS:
+        return {}
+    return _engine_updates_from(current, equity_model)
+
+
+def _with_computed_forecasts(defaults: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Set each region's inflation, real GDP and T-Bill forecast to what the
+    model computes from the (saved) building blocks, so the forecasts shown
+    as defaults match the ones the calculation uses.
+    """
+    # A copy: the merged dict shares nested dicts with BASE_DEFAULTS
+    defaults = copy.deepcopy(defaults)
+    try:
+        from ra_stress_tool.main import CMEEngine
+        forecasts = CMEEngine(default_updates=_engine_updates_from(defaults)).compute_macro_forecasts()
+    except Exception as e:
+        logger.warning("Could not compute macro forecasts from saved defaults: %s", e)
+        return defaults
+
+    def pct(x: Any) -> float:
+        return round(float(getattr(x, "value", x)) * 100, 2)
+
+    for region, fields in defaults.get("macro", {}).items():
+        f = forecasts.get(region)
+        if not isinstance(fields, dict) or not isinstance(f, dict):
+            continue
+        fields["inflation_forecast"] = pct(f["inflation"])
+        fields["rgdp_growth"] = pct(f["rgdp_growth"])
+        fields["tbill_forecast"] = pct(f["tbill_rate"])
+    return defaults
+
+
+def _engine_updates_from(current: Dict[str, Any], equity_model: str = "ra") -> Dict[str, Any]:
+    """
+    Fields of current that differ from BASE_DEFAULTS, in the engine's override
+    structure and units.
+
+    Unit rules match the frontend's getOverrides: percentages ÷ 100, except
+    years (duration, maturity), ratios (my_ratio, inflation_beta, GK P/Es)
+    and the absolute-return betas.
+    """
+    updates: Dict[str, Any] = {}
+
+    for region, fields in current.get("macro", {}).items():
+        base = BASE_DEFAULTS["macro"].get(region)
+        if not isinstance(fields, dict) or not isinstance(base, dict):
+            continue
+        changed = _changed_fields(
+            {k: v for k, v in fields.items() if k not in _DIRECT_FORECAST_KEYS}, base, {"my_ratio"}
+        )
+        if changed:
+            updates.setdefault("macro", {})[region] = changed
+
+    bonds, base_bonds = current.get("bonds", {}), BASE_DEFAULTS["bonds"]
+    years = {"duration", "maturity"}
+    for name, engine_key in (("hy", "bonds_hy"), ("em", "bonds_em")):
+        if not isinstance(bonds.get(name), dict):
+            continue
+        changed = _changed_fields(bonds[name], base_bonds[name], years)
+        if changed:
+            updates[engine_key] = changed
+    for name, engine_key, keep in (
+        ("global", "bonds_global", years),
+        ("inflation_linked", "inflation_linked", years | {"inflation_beta"}),
+    ):
+        for regime, fields in (bonds.get(name) or {}).items():
+            base = base_bonds[name].get(regime)
+            if not isinstance(fields, dict) or not isinstance(base, dict):
+                continue
+            changed = _changed_fields(fields, base, keep)
+            if changed:
+                updates.setdefault(engine_key, {})[regime] = changed
+
+    # Equity: the section for the model in use (dividend yield is one engine field)
+    if equity_model == "gk":
+        section, base_section, keep = current.get("equity_gk", {}), BASE_DEFAULTS["equity_gk"], {"current_pe", "target_pe"}
+    else:
+        section, base_section, keep = current.get("equity", {}), BASE_DEFAULTS["equity"], set()
+    for region, fields in (section or {}).items():
+        base = base_section.get(region)
+        if not isinstance(fields, dict) or not isinstance(base, dict):
+            continue
+        changed = _changed_fields(fields, base, keep)
+        if changed:
+            updates[f"equity_{region}"] = changed
+
+    betas = set(BASE_DEFAULTS["absolute_return"]) - {"trading_alpha"}
+    changed = _changed_fields(current.get("absolute_return", {}), BASE_DEFAULTS["absolute_return"], betas)
+    if changed:
+        updates["absolute_return"] = changed
+
+    return updates
+
+
+@router.get("/status")
+async def get_defaults_status():
+    """
+    Whether saved (refreshed) defaults are in use, and when they were last changed.
+    Public: shown on the dashboard.
+    """
+    updated_at = get_defaults_updated_at()
+    return {"saved": updated_at is not None, "updated_at": updated_at}
 
 
 @router.get("/all")
@@ -365,9 +507,9 @@ async def get_all_defaults(equity_model: str = "ra"):
     defaults = get_current_defaults()
 
     if equity_model == "gk":
-        # Swap equity section with GK defaults
+        # Swap equity section with the GK defaults (saved values included)
         defaults = copy.deepcopy(defaults)
-        defaults["equity"] = INPUT_DEFAULTS_GK_EQUITY
+        defaults["equity"] = defaults["equity_gk"]
 
     return defaults
 

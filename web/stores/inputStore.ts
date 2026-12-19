@@ -40,6 +40,7 @@ interface InputState {
 
   // Dynamic defaults fetched from API (null until loaded)
   fetchedDefaults: AllInputs | null;
+  fetchedGKDefaults: Record<EquityRegion, EquityInputsGK> | null;
 
   // UI state
   advancedMode: boolean;
@@ -51,6 +52,7 @@ interface InputState {
   // Actions
   fetchDefaultsFromAPI: () => Promise<void>;
   getActiveDefaults: () => AllInputs;
+  getActiveGKDefaults: () => Record<EquityRegion, EquityInputsGK>;
   setMacroValue: (region: MacroRegion, key: keyof MacroInputs, value: number) => void;
   syncMacroComputed: (region: MacroRegion, computedValues: Partial<Record<string, number>>) => void;
   isMacroDirty: (region: MacroRegion, key: keyof MacroInputs) => boolean;
@@ -93,21 +95,24 @@ export const useInputStore = create<InputState>((set, get) => ({
   baseCurrency: 'usd',
   equityModelType: 'gk' as EquityModelType,  // Default to GK on this branch for testing
   fetchedDefaults: null,
+  fetchedGKDefaults: null,
   advancedMode: false,
   _dirtyMacroFields: {},
 
   fetchDefaultsFromAPI: async () => {
     try {
-      const defaults = await getDefaults();
-      set({
+      const { equity_gk: gkDefaults, ...defaults } = await getDefaults();
+      set((state) => ({
         fetchedDefaults: defaults,
+        fetchedGKDefaults: gkDefaults ?? null,
         // Also update current values to the fetched defaults (only if user hasn't customized)
         macro: { ...defaults.macro },
         bonds: { ...defaults.bonds },
         equity: { ...defaults.equity },
+        equityGK: gkDefaults ? { ...gkDefaults } : state.equityGK,
         absoluteReturn: { ...defaults.absolute_return },
         _dirtyMacroFields: {},
-      });
+      }));
     } catch (err) {
       if (process.env.NODE_ENV === 'development') console.warn('[inputStore] Could not fetch defaults from API, using hardcoded:', err);
       // Keep using DEFAULT_INPUTS as fallback
@@ -117,6 +122,10 @@ export const useInputStore = create<InputState>((set, get) => ({
   getActiveDefaults: () => {
     const state = get();
     return state.fetchedDefaults ?? DEFAULT_INPUTS;
+  },
+
+  getActiveGKDefaults: () => {
+    return get().fetchedGKDefaults ?? DEFAULT_INPUTS_GK_EQUITY;
   },
 
   setMacroValue: (region, key, value) => {
@@ -252,7 +261,7 @@ export const useInputStore = create<InputState>((set, get) => ({
       macro: { ...defaults.macro },
       bonds: { ...defaults.bonds },
       equity: { ...defaults.equity },
-      equityGK: { ...DEFAULT_INPUTS_GK_EQUITY },
+      equityGK: { ...get().getActiveGKDefaults() },
       absoluteReturn: { ...defaults.absolute_return },
       _dirtyMacroFields: {},
     });
@@ -498,7 +507,7 @@ export const useInputStore = create<InputState>((set, get) => ({
     // Check equity differences (RA or GK depending on model type)
     if (state.equityModelType === 'gk') {
       // GK model overrides
-      const gkDefaults = DEFAULT_INPUTS_GK_EQUITY;
+      const gkDefaults = state.fetchedGKDefaults ?? DEFAULT_INPUTS_GK_EQUITY;
       // Keys that are ratios (not percentage points) — send as-is, no /100
       const gkRatioKeys = new Set(['current_pe', 'target_pe']);
 

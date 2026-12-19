@@ -238,6 +238,28 @@ DEFAULT_MARKET_DATA = {
     },
 }
 
+# Long-term inflation anchor by region (Q2 2026). Part of the macro defaults,
+# so a saved default (quarterly refresh) or a user override replaces it.
+LONG_TERM_INFLATION_DEFAULTS = {
+    'us': 0.030,           # 3.0%
+    'eurozone': 0.020,     # 2.0% (ECB target)
+    'japan': 0.015,        # 1.5%
+    'em': 0.040,           # 4.0%
+    'switzerland': 0.010,  # 1.0% (SNB "price stability" = 0-2%; historical ~1%)
+}
+
+# T-Bill country factor by region (Q2 2026). EM is structurally negative
+# (financial repression / capital controls suppress short rates below
+# RGDP + Inflation). Switzerland is strongly negative (safe-haven franc:
+# structurally low policy rates well below the RGDP + Inflation equilibrium).
+COUNTRY_FACTOR_DEFAULTS = {
+    'us': 0.0,
+    'eurozone': -0.002,
+    'japan': -0.005,
+    'em': -0.034,
+    'switzerland': -0.012,
+}
+
 
 # =============================================================================
 # Default Asset Class Data (Placeholder values - user should override)

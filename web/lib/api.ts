@@ -8,6 +8,8 @@ import type {
   Overrides,
   BaseCurrency,
   AllInputs,
+  EquityRegion,
+  EquityInputsGK,
 } from './types';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
@@ -40,8 +42,17 @@ async function fetchAPI<T>(
 /**
  * Get all default values
  */
-export async function getDefaults(): Promise<AllInputs> {
+export async function getDefaults(): Promise<
+  AllInputs & { equity_gk?: Record<EquityRegion, EquityInputsGK> }
+> {
   return fetchAPI('/api/defaults/all');
+}
+
+/**
+ * Whether refreshed (saved) defaults are in use, and when they last changed.
+ */
+export async function getDefaultsStatus(): Promise<{ saved: boolean; updated_at: string | null }> {
+  return fetchAPI('/api/defaults/status');
 }
 
 /**
@@ -129,12 +140,23 @@ export interface ResearchJobStatus {
   error?: string;
 }
 
+/** One applied change. Entries from before Dec 2026 have only key and new_value. */
+export interface AppliedChange {
+  key: string;
+  new_value: number;
+  old_value?: number | null;
+  display_name?: string;
+  unit?: string | null;
+  also_applied_to?: string[];
+}
+
 export interface RefreshHistoryEntry {
   id: string;
   initiated_at: string;
   initiated_by: string;
   suggestions_json: Record<string, any> | null;
-  applied_changes_json: Record<string, any> | null;
+  // A list of changes for an apply; { action } for a revert; null for a research run
+  applied_changes_json: AppliedChange[] | Record<string, any> | null;
   status: string;
 }
 
@@ -170,7 +192,13 @@ export async function applyDefaults(
   userEmail: string,
   acceptedChanges: Array<{ key: string; new_value: number }>,
   isTest: boolean = false
-): Promise<{ success: boolean; changes_applied: number; updated_at: string; is_test: boolean }> {
+): Promise<{
+  success: boolean;
+  changes_applied: number;
+  skipped?: string[];
+  updated_at: string;
+  is_test: boolean;
+}> {
   return fetchAPI('/api/admin/apply-defaults', {
     method: 'POST',
     headers: {

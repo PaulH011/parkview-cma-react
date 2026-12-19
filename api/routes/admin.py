@@ -87,20 +87,15 @@ def _verify_super_user(x_user_email: Optional[str]) -> str:
     return x_user_email
 
 
-def _get_current_defaults_flat(defaults: Dict[str, Any]) -> Dict[str, float]:
-    """Flatten the nested defaults dict into dot-notation keys."""
-    flat = {}
-    for category, subcategories in defaults.items():
-        if isinstance(subcategories, dict):
-            for subcategory, fields in subcategories.items():
-                if isinstance(fields, dict):
-                    for field, value in fields.items():
-                        flat[f"{category}.{subcategory}.{field}"] = value
-                else:
-                    # Top-level field (e.g., absolute_return.trading_alpha)
-                    flat[f"{category}.{subcategory}"] = fields
+def _get_current_defaults_flat(defaults: Dict[str, Any], prefix: str = "") -> Dict[str, float]:
+    """Flatten the nested defaults dict into dot-notation keys (any depth)."""
+    flat: Dict[str, float] = {}
+    for key, value in defaults.items():
+        path = f"{prefix}.{key}" if prefix else key
+        if isinstance(value, dict):
+            flat.update(_get_current_defaults_flat(value, path))
         else:
-            flat[category] = subcategories
+            flat[path] = value
     return flat
 
 
@@ -122,15 +117,15 @@ def _split_into_batches(data_sources: Dict[str, Any]) -> List[Dict[str, Any]]:
     Web search results count as input tokens, so batches must be small
     enough that prompt + search results stay under the 30K token/min limit.
 
-    Produces ~8 batches:
-      1. Macro US          (10)
-      2. Macro Eurozone     (10)
-      3. Macro Japan        (10)
-      4. Macro EM           (10)
-      5. Bonds Global + HY  (10)
-      6. Bonds EM           (6)
-      7. Equity US + Europe  (10)
-      8. Equity Japan + EM + Alternatives  (~12)
+    Produces 8 batches:
+      1. Macro US                          (7)
+      2. Macro Eurozone                    (7)
+      3. Macro Japan                       (7)
+      4. Macro EM                          (7)
+      5. Bonds Global (USD/EUR/CHF) + HY   (18)
+      6. Bonds EM                          (8)
+      7. Equity US + Europe, RA and GK     (22)
+      8. Equity Japan + EM + Alternatives  (29)
     """
     groups: Dict[str, Dict[str, Any]] = {}
     for key, info in data_sources.items():
@@ -142,7 +137,7 @@ def _split_into_batches(data_sources: Dict[str, Any]) -> List[Dict[str, Any]]:
                 batch_key = "bonds_dm"
             else:
                 batch_key = "bonds_em"
-        elif parts[0] == "equity":
+        elif parts[0] in ("equity", "equity_gk"):
             if parts[1] in ("us", "europe"):
                 batch_key = "equity_dm"
             else:
@@ -620,24 +615,54 @@ async def apply_defaults(
     if not supabase:
         raise HTTPException(status_code=503, detail="Supabase not available")
 
-    # Load current defaults
+    # Current values, for the record of what changed
     from api.routes.defaults import get_current_defaults, invalidate_defaults_cache
-    current_defaults = get_current_defaults()
+    current_flat = _get_current_defaults_flat(get_current_defaults())
+    data_sources = _load_data_sources()
 
-    # Apply only the accepted changes
+    # Start from the values saved so far. Only refreshed fields are stored, so
+    # fields the refresh never touched keep following the code defaults.
+    try:
+        existing = supabase.table("default_assumptions").select("defaults_json").eq("id", 1).execute()
+        saved = existing.data[0]["defaults_json"] if existing.data else {}
+        if isinstance(saved, str):
+            saved = json.loads(saved)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Could not read the saved defaults: {str(e)}")
+
     import copy
-    new_defaults = copy.deepcopy(current_defaults)
+    new_saved = copy.deepcopy(saved or {})
 
     applied = []
+    skipped = []
     for change in request.accepted_changes:
-        _unflatten_key(change.key, change.new_value, new_defaults)
-        applied.append({"key": change.key, "new_value": change.new_value})
+        source_info = data_sources.get(change.key)
+        if source_info is None:
+            # Not a researched field (e.g. a research run from before the field list changed)
+            skipped.append(change.key)
+            continue
+        also = list(source_info.get("also_applies_to", []))
+        for target in [change.key, *also]:
+            _unflatten_key(target, change.new_value, new_saved)
+        record = {
+            "key": change.key,
+            "display_name": source_info.get("display_name", change.key),
+            "unit": source_info.get("unit"),
+            "old_value": current_flat.get(change.key),
+            "new_value": change.new_value,
+        }
+        if also:
+            record["also_applied_to"] = also
+        applied.append(record)
+
+    if not applied:
+        raise HTTPException(status_code=400, detail="None of the accepted changes is a researched field")
 
     # Upsert into default_assumptions table
     try:
         supabase.table("default_assumptions").upsert({
             "id": 1,
-            "defaults_json": new_defaults,
+            "defaults_json": new_saved,
             "updated_at": datetime.now(timezone.utc).isoformat(),
             "updated_by": email,
         }).execute()
@@ -667,6 +692,7 @@ async def apply_defaults(
     return {
         "success": True,
         "changes_applied": len(applied),
+        "skipped": skipped,
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "is_test": request.is_test,
     }
@@ -748,7 +774,8 @@ async def refresh_history(
 @router.get("/last-refresh")
 async def last_refresh():
     """
-    Get the date of the last successful refresh.
+    Get the date researched changes were last applied (from a normal or a
+    test run; a revert doesn't count).
     Public endpoint (no auth required) - used by the quarterly banner.
     """
     supabase = _get_supabase_client()
@@ -758,14 +785,16 @@ async def last_refresh():
     try:
         result = (
             supabase.table("assumption_refresh_log")
-            .select("initiated_at")
-            .eq("status", "applied")
+            .select("initiated_at, applied_changes_json")
+            .in_("status", ["applied", "test"])
             .order("initiated_at", desc=True)
-            .limit(1)
+            .limit(50)
             .execute()
         )
-        if result.data and len(result.data) > 0:
-            return {"last_refresh": result.data[0]["initiated_at"]}
+        for row in result.data or []:
+            # An apply stores a list of changes; research runs store none, a revert a dict
+            if isinstance(row.get("applied_changes_json"), list):
+                return {"last_refresh": row["initiated_at"]}
         return {"last_refresh": None}
     except Exception as e:
         logger.warning("Could not fetch last refresh: %s", e)

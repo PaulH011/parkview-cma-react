@@ -46,6 +46,7 @@ class CMEEngine:
         overrides: Optional[Dict[str, Any]] = None,
         base_currency: str = 'usd',
         equity_model_type: str = 'ra',
+        default_updates: Optional[Dict[str, Any]] = None,
     ):
         """
         Initialize the CME engine.
@@ -58,8 +59,14 @@ class CMEEngine:
             Base currency for return calculations ('usd' or 'eur'). Default is 'usd'.
         equity_model_type : str, optional
             Equity model to use: 'ra' (Research Affiliates) or 'gk' (Grinold-Kroner).
+        default_updates : dict, optional
+            Replacement default values, e.g. the defaults saved by the
+            quarterly refresh. Same structure as overrides; they count as
+            defaults, not overrides.
         """
-        self.override_manager = OverrideManager(overrides, equity_model_type=equity_model_type)
+        self.override_manager = OverrideManager(
+            overrides, equity_model_type=equity_model_type, default_updates=default_updates
+        )
         self.base_currency = BaseCurrency(base_currency.lower())
         self.equity_model_type = equity_model_type
 
@@ -620,10 +627,10 @@ class CMEEngine:
 
     def _get_inflation_linked_regime_inputs(self, regime: str) -> Dict[str, Any]:
         """Build regime inputs with per-field source tracking."""
-        from .inputs.defaults import DefaultInputs
         from .inputs.overrides import TrackedValue, InputSource
 
-        defaults = DefaultInputs().get_asset_inputs(AssetClass.INFLATION_LINKED)
+        # The engine's own defaults, so saved defaults apply here too
+        defaults = self.override_manager.defaults.get_asset_inputs(AssetClass.INFLATION_LINKED)
         regime_defaults = defaults.get(regime, {})
         tracked = {}
 
