@@ -1,15 +1,14 @@
 'use client';
 
 import { useInputStore } from '@/stores/inputStore';
-import { DEFAULT_INPUTS } from '@/lib/constants';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import type { AbsoluteReturnInputs } from '@/lib/types';
 
 export function AlternativesInputPanel() {
-  const { absoluteReturn, setAbsoluteReturnValue } = useInputStore();
-  const defaults = DEFAULT_INPUTS.absolute_return;
+  const { absoluteReturn, setAbsoluteReturnValue, getActiveDefaults } = useInputStore();
+  const defaults = getActiveDefaults().absolute_return;
 
   const handleChange = (key: keyof AbsoluteReturnInputs, value: string) => {
     const numValue = parseFloat(value);

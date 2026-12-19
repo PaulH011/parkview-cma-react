@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useInputStore } from '@/stores/inputStore';
 import { useNavStore } from '@/stores/navStore';
 import { useMacroPreview } from '@/hooks/useMacroPreview';
-import { DEFAULT_INPUTS, MACRO_FIELD_NAMES } from '@/lib/constants';
+import { MACRO_FIELD_NAMES } from '@/lib/constants';
 import { BUILDING_BLOCK_CASCADE } from '@/lib/formulas';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Label } from '@/components/ui/label';
@@ -44,11 +44,12 @@ const REGIONS_CHF: { key: MacroRegion; label: string }[] = [
 ];
 
 function MacroRegionInputs({ region }: { region: MacroRegion }) {
-  const { macro, setMacroValue, syncMacroComputed, isMacroDirty, advancedMode } = useInputStore();
+  const { macro, setMacroValue, syncMacroComputed, isMacroDirty, advancedMode, getActiveDefaults } =
+    useInputStore();
   const { computed, hasChanges, conflicts } = useMacroPreview(region);
 
   const inputs = macro[region];
-  const defaults = DEFAULT_INPUTS.macro[region];
+  const defaults = getActiveDefaults().macro[region];
 
   const handleChange = (key: keyof MacroInputs, value: string) => {
     const numValue = parseFloat(value);

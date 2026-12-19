@@ -55,7 +55,7 @@ import {
 } from '@/lib/api';
 import type { ResearchComparison, ResearchProgress, RefreshHistoryEntry } from '@/lib/api';
 
-type CategoryFilter = 'all' | 'Macro' | 'Bonds' | 'Equity' | 'Alternatives';
+type CategoryFilter = 'all' | 'Macro' | 'Bonds' | 'Equity' | 'Equity (GK)' | 'Alternatives';
 
 export default function AdminRefreshPage() {
   const router = useRouter();
@@ -241,8 +241,11 @@ export default function AdminRefreshPage() {
 
     try {
       const result = await applyDefaults(user.email, changes, isTestMode);
+      const skipped = result.skipped?.length
+        ? ` Skipped ${result.skipped.length} the model no longer uses (${result.skipped.join(', ')}).`
+        : '';
       setApplyResult(
-        `Successfully applied ${result.changes_applied} changes${isTestMode ? ' (Test Mode)' : ''}.`
+        `Successfully applied ${result.changes_applied} changes${isTestMode ? ' (Test Mode)' : ''}.${skipped}`
       );
       loadHistory();
     } catch (err: any) {
@@ -506,6 +509,7 @@ export default function AdminRefreshPage() {
                   <SelectItem value="Macro">Macro</SelectItem>
                   <SelectItem value="Bonds">Bonds</SelectItem>
                   <SelectItem value="Equity">Equity</SelectItem>
+                  <SelectItem value="Equity (GK)">Equity (GK)</SelectItem>
                   <SelectItem value="Alternatives">Alternatives</SelectItem>
                 </SelectContent>
               </Select>
@@ -662,10 +666,8 @@ export default function AdminRefreshPage() {
             ) : (
               <div className="space-y-3">
                 {history.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="flex items-center justify-between p-3 rounded-lg bg-slate-50"
-                  >
+                  <div key={entry.id} className="p-3 rounded-lg bg-slate-50">
+                  <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm font-medium">
                         {new Date(entry.initiated_at).toLocaleString()}
@@ -699,6 +701,44 @@ export default function AdminRefreshPage() {
                         <span className="text-xs text-slate-500">Reverted</span>
                       )}
                     </div>
+                  </div>
+                  {Array.isArray(entry.applied_changes_json) && entry.applied_changes_json.length > 0 && (
+                    <details className="mt-2">
+                      <summary className="text-xs text-slate-600 cursor-pointer select-none">
+                        Show what changed
+                      </summary>
+                      <table className="mt-2 w-full text-xs">
+                        <thead>
+                          <tr className="text-left text-slate-500">
+                            <th className="font-medium py-1 pr-2">Assumption</th>
+                            <th className="font-medium py-1 pr-2 text-right">Before</th>
+                            <th className="font-medium py-1 text-right">After</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {entry.applied_changes_json.map((ch) => {
+                            const unit = ch.unit === '%' ? '%' : ch.unit ? ` ${ch.unit}` : '';
+                            const fmt = (v: number | null | undefined) =>
+                              v === null || v === undefined ? '—' : `${v}${unit}`;
+                            return (
+                              <tr key={ch.key} className="border-t border-slate-200">
+                                <td className="py-1 pr-2">
+                                  {ch.display_name ?? ch.key}
+                                  {ch.also_applied_to?.length ? (
+                                    <span className="text-slate-400"> (both equity models)</span>
+                                  ) : null}
+                                </td>
+                                <td className="py-1 pr-2 text-right tabular-nums text-slate-500">
+                                  {fmt(ch.old_value)}
+                                </td>
+                                <td className="py-1 text-right tabular-nums font-medium">{fmt(ch.new_value)}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </details>
+                  )}
                   </div>
                 ))}
               </div>

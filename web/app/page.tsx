@@ -24,7 +24,7 @@ import { useInputStore } from '@/stores/inputStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useNavStore } from '@/stores/navStore';
 import type { InputTab } from '@/lib/types';
-import { getLastRefresh } from '@/lib/api';
+import { getLastRefresh, getDefaultsStatus } from '@/lib/api';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { RefreshCw, AlertTriangle, X } from 'lucide-react';
@@ -88,9 +88,15 @@ export default function Dashboard() {
   const [bannerQuarter, setBannerQuarter] = useState('');
   const [lastRefreshDate, setLastRefreshDate] = useState<string | null>(null);
 
+  // When the defaults were last refreshed (undefined while loading, null = built-in)
+  const [defaultsUpdatedAt, setDefaultsUpdatedAt] = useState<string | null | undefined>(undefined);
+
   // Fetch dynamic defaults from API on mount
   useEffect(() => {
     fetchDefaultsFromAPI();
+    getDefaultsStatus()
+      .then((s) => setDefaultsUpdatedAt(s.updated_at))
+      .catch(() => setDefaultsUpdatedAt(undefined));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Check quarterly refresh banner (super user only)
@@ -180,7 +186,20 @@ export default function Dashboard() {
         <Card className="sticky top-20">
           <CardHeader className="pb-3">
             <div className="flex flex-col gap-2">
-              <CardTitle className="text-lg">Input Assumptions</CardTitle>
+              <div>
+                <CardTitle className="text-lg">Input Assumptions</CardTitle>
+                {defaultsUpdatedAt !== undefined && (
+                  <p className="text-xs text-slate-500 mt-1">
+                    {defaultsUpdatedAt
+                      ? `Defaults last updated ${new Date(defaultsUpdatedAt).toLocaleDateString(undefined, {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        })}`
+                      : 'Using the built-in defaults'}
+                  </p>
+                )}
+              </div>
               <ScenarioManager />
             </div>
           </CardHeader>

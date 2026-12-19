@@ -45,7 +45,12 @@ class OverrideManager:
     defaults or user overrides.
     """
 
-    def __init__(self, overrides: Optional[Dict[str, Any]] = None, equity_model_type: str = 'ra'):
+    def __init__(
+        self,
+        overrides: Optional[Dict[str, Any]] = None,
+        equity_model_type: str = 'ra',
+        default_updates: Optional[Dict[str, Any]] = None,
+    ):
         """
         Initialize the override manager.
 
@@ -66,10 +71,18 @@ class OverrideManager:
         equity_model_type : str, optional
             Equity model type ('ra' or 'gk'). Passed to DefaultInputs to
             select the correct equity defaults.
+        default_updates : dict, optional
+            Replacement default values (e.g. saved by the quarterly refresh).
+            Passed to DefaultInputs; they count as defaults, not overrides.
         """
-        self._defaults = DefaultInputs(equity_model_type=equity_model_type)
+        self._defaults = DefaultInputs(equity_model_type=equity_model_type, updates=default_updates)
         self._overrides = overrides or {}
         self._value_cache: Dict[str, TrackedValue] = {}
+
+    @property
+    def defaults(self) -> DefaultInputs:
+        """The defaults in use: config values with any default_updates applied."""
+        return self._defaults
 
     def set_override(self, path: str, value: Any) -> None:
         """

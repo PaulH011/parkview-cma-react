@@ -19,9 +19,23 @@ from ..config import (
     BOND_PARAMS,
     EQUITY_PARAMS,
     HEDGE_FUND_PARAMS,
+    LONG_TERM_INFLATION_DEFAULTS,
+    COUNTRY_FACTOR_DEFAULTS,
     AssetClass,
     Region,
 )
+
+
+def _replace_existing(target: Dict[str, Any], updates: Dict[str, Any]) -> None:
+    """Replace values in target with those in updates, for keys target already has."""
+    for key, value in updates.items():
+        if key not in target:
+            continue
+        if isinstance(target[key], dict):
+            if isinstance(value, dict):
+                _replace_existing(target[key], value)
+        elif not isinstance(value, dict):
+            target[key] = value
 
 
 class DefaultInputs:
@@ -61,7 +75,7 @@ class DefaultInputs:
             print(f"[DefaultInputs] Could not load from Supabase: {e}")
         return None
 
-    def __init__(self, equity_model_type: str = 'ra'):
+    def __init__(self, equity_model_type: str = 'ra', updates: Optional[Dict[str, Any]] = None):
         """Initialize with all default values from config.
 
         Parameters
@@ -69,8 +83,18 @@ class DefaultInputs:
         equity_model_type : str
             'ra' for Research Affiliates defaults, 'gk' for Grinold-Kroner.
             When 'gk', equity asset classes use DEFAULT_ASSET_DATA_GK overlays.
+        updates : dict, optional
+            Replacement default values, e.g. the defaults saved by the
+            quarterly refresh. Same structure and units as user overrides
+            (decimals): {'macro': {'us': {...}}, 'bonds_hy': {...},
+            'bonds_global': {'usd': {...}}, 'equity_us': {...}, ...}.
+            They replace the config values, so they count as defaults, not
+            overrides. Only fields that already exist are replaced.
         """
         self._macro_data = deepcopy(DEFAULT_MARKET_DATA)
+        for region, data in self._macro_data.items():
+            data.setdefault('long_term_inflation', LONG_TERM_INFLATION_DEFAULTS.get(region, 0.025))
+            data.setdefault('country_factor', COUNTRY_FACTOR_DEFAULTS.get(region, 0.0))
         self._asset_data = deepcopy(DEFAULT_ASSET_DATA)
         # Overlay GK-specific equity defaults when using GK model
         if equity_model_type == 'gk':
@@ -85,6 +109,27 @@ class DefaultInputs:
         self._bond_params = deepcopy(BOND_PARAMS)
         self._equity_params = deepcopy(EQUITY_PARAMS)
         self._hedge_fund_params = deepcopy(HEDGE_FUND_PARAMS)
+        if updates:
+            self._apply_updates(updates)
+
+    def _apply_updates(self, updates: Dict[str, Any]) -> None:
+        """Replace default values with the given ones (see __init__)."""
+        for key, values in updates.items():
+            if not isinstance(values, dict):
+                continue
+            if key == 'macro':
+                for region, fields in values.items():
+                    target = self._macro_data.get(region)
+                    if isinstance(target, dict) and isinstance(fields, dict):
+                        _replace_existing(target, fields)
+                continue
+            try:
+                asset_class = AssetClass(key)
+            except ValueError:
+                continue
+            target = self._asset_data.get(asset_class)
+            if isinstance(target, dict):
+                _replace_existing(target, values)
 
     def get_macro_inputs(self, region: str) -> Dict[str, Any]:
         """

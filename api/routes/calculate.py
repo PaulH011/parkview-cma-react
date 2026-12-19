@@ -13,6 +13,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from ra_stress_tool.main import CMEEngine
+from api.routes.defaults import engine_default_updates
 from ra_stress_tool.utils.ewma import sigmoid_my_ratio
 from api.models.requests import CalculateRequest, MacroPreviewRequest
 from api.models.responses import CalculateResponse, MacroPreviewResponse, AssetResult, MacroDependencyResponse
@@ -36,6 +37,8 @@ async def calculate_full(request: CalculateRequest):
             overrides=request.overrides,
             base_currency=request.base_currency.lower(),
             equity_model_type=request.equity_model,
+            # Saved (refreshed) defaults replace the code defaults
+            default_updates=engine_default_updates(request.equity_model),
         )
         results = engine.compute_all_returns(request.scenario_name)
 
@@ -178,6 +181,7 @@ async def compare_scenarios(scenarios: list[CalculateRequest]):
                 overrides=scenario.overrides,
                 base_currency=scenario.base_currency.lower(),
                 equity_model_type=scenario.equity_model,
+                default_updates=engine_default_updates(scenario.equity_model),
             )
             calc_results = engine.compute_all_returns(scenario.scenario_name)
 

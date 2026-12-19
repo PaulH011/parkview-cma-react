@@ -2,7 +2,6 @@
 
 import { useInputStore } from '@/stores/inputStore';
 import { useNavStore } from '@/stores/navStore';
-import { DEFAULT_INPUTS, DEFAULT_INPUTS_GK_EQUITY } from '@/lib/constants';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
@@ -20,9 +19,9 @@ const EQUITY_REGIONS: { key: EquityRegion; label: string; flag: string }[] = [
 
 // RA model equity inputs (existing)
 function EquityRegionInputsRA({ region }: { region: EquityRegion }) {
-  const { equity, setEquityValue, advancedMode } = useInputStore();
+  const { equity, setEquityValue, advancedMode, getActiveDefaults } = useInputStore();
   const inputs = equity[region];
-  const defaults = DEFAULT_INPUTS.equity[region];
+  const defaults = getActiveDefaults().equity[region];
 
   const handleChange = (key: keyof EquityInputs, value: string) => {
     const numValue = parseFloat(value);
@@ -175,9 +174,9 @@ function EquityRegionInputsRA({ region }: { region: EquityRegion }) {
 
 // Grinold-Kroner model equity inputs (new)
 function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
-  const { equityGK, setEquityGKValue, advancedMode, macro } = useInputStore();
+  const { equityGK, setEquityGKValue, advancedMode, macro, getActiveGKDefaults } = useInputStore();
   const inputs = equityGK[region];
-  const defaults = DEFAULT_INPUTS_GK_EQUITY[region];
+  const defaults = getActiveGKDefaults()[region];
 
   // Map equity region to macro region for revenue growth computation
   const macroRegionMap: Record<EquityRegion, 'us' | 'eurozone' | 'japan' | 'em'> = {

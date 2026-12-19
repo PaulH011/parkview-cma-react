@@ -8,6 +8,7 @@ from typing import Dict, Any, Optional
 from dataclasses import dataclass
 
 from ..inputs.overrides import OverrideManager, TrackedValue, InputSource, extract_values
+from ..config import LONG_TERM_INFLATION_DEFAULTS, COUNTRY_FACTOR_DEFAULTS
 from ..utils.ewma import sigmoid_my_ratio
 
 
@@ -154,15 +155,11 @@ class MacroModel:
             long_term_inflation = long_term_override.value
             long_term_source = InputSource.OVERRIDE
         else:
-            # Q2 2026 long-term inflation defaults by region
-            long_term_defaults = {
-                'us': 0.030,           # 3.0%
-                'eurozone': 0.020,     # 2.0% (ECB target)
-                'japan': 0.015,        # 1.5%
-                'em': 0.040,           # 4.0%
-                'switzerland': 0.010,  # 1.0% (SNB "price stability" = 0-2%; historical ~1%)
-            }
-            long_term_inflation = long_term_defaults.get(region.lower(), 0.025)
+            # The default: LONG_TERM_INFLATION_DEFAULTS, or a saved default
+            long_term_inflation = inputs.get(
+                'long_term_inflation',
+                TrackedValue(LONG_TERM_INFLATION_DEFAULTS.get(region.lower(), 0.025), InputSource.DEFAULT),
+            ).value
             long_term_source = InputSource.DEFAULT
 
         # Adjustment (typically small negative for skewness)
@@ -243,19 +240,11 @@ class MacroModel:
             country_factor = country_factor_override.value
             country_factor_source = InputSource.OVERRIDE
         else:
-            # Q2 2026 country factor defaults
-            # EM is structurally negative (financial repression / capital
-            # controls suppress short rates below RGDP + Inflation theoretical).
-            # Switzerland is strongly negative (safe-haven franc: structurally
-            # low policy rates well below the RGDP + Inflation equilibrium).
-            country_factors = {
-                'us': 0.0,
-                'eurozone': -0.002,
-                'japan': -0.005,
-                'em': -0.034,
-                'switzerland': -0.012,
-            }
-            country_factor = country_factors.get(region.lower(), 0.0)
+            # The default: COUNTRY_FACTOR_DEFAULTS, or a saved default
+            country_factor = inputs.get(
+                'country_factor',
+                TrackedValue(COUNTRY_FACTOR_DEFAULTS.get(region.lower(), 0.0), InputSource.DEFAULT),
+            ).value
             country_factor_source = InputSource.DEFAULT
 
         # Calculate long-term T-Bill rate

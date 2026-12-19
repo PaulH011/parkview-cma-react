@@ -1,31 +1,4 @@
 {
-  "macro.us.inflation_forecast": {
-    "display_name": "US Inflation Forecast",
-    "category": "Macro",
-    "subcategory": "US",
-    "unit": "%",
-    "source_description": "Blended forecast: 30% current CPI + 70% long-term target. Based on BLS CPI-U YoY and Fed long-run inflation objective.",
-    "lookup_hint": "US expected inflation rate blended from current CPI YoY and Fed 2% target",
-    "source_url": "https://fred.stlouisfed.org/series/CPIAUCSL"
-  },
-  "macro.us.rgdp_growth": {
-    "display_name": "US Real GDP Growth",
-    "category": "Macro",
-    "subcategory": "US",
-    "unit": "%",
-    "source_description": "Sum of population growth and productivity growth. BEA GDP data, Census population projections.",
-    "lookup_hint": "US expected real GDP growth rate",
-    "source_url": "https://www.bea.gov/data/gdp/gross-domestic-product"
-  },
-  "macro.us.tbill_forecast": {
-    "display_name": "US T-Bill Forecast",
-    "category": "Macro",
-    "subcategory": "US",
-    "unit": "%",
-    "source_description": "Blended: 30% current 3-month T-Bill + 70% equilibrium rate. Federal Reserve data (FRED series DTB3).",
-    "lookup_hint": "US 3-month Treasury Bill rate forecast",
-    "source_url": "https://fred.stlouisfed.org/series/DTB3"
-  },
   "macro.us.population_growth": {
     "display_name": "US Population Growth",
     "category": "Macro",
@@ -88,33 +61,6 @@
     "source_description": "Country-specific adjustment factor for equilibrium rate estimation. US is the base (0%).",
     "lookup_hint": "US country factor adjustment for T-Bill equilibrium (typically 0)",
     "source_url": null
-  },
-  "macro.eurozone.inflation_forecast": {
-    "display_name": "Eurozone Inflation Forecast",
-    "category": "Macro",
-    "subcategory": "Eurozone",
-    "unit": "%",
-    "source_description": "Blended: 30% current HICP + 70% ECB target. Eurostat HICP data.",
-    "lookup_hint": "Eurozone expected inflation rate",
-    "source_url": "https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_manr/default/table"
-  },
-  "macro.eurozone.rgdp_growth": {
-    "display_name": "Eurozone Real GDP Growth",
-    "category": "Macro",
-    "subcategory": "Eurozone",
-    "unit": "%",
-    "source_description": "Eurostat GDP data, population from Eurostat demographic projections.",
-    "lookup_hint": "Eurozone expected real GDP growth rate",
-    "source_url": "https://ec.europa.eu/eurostat/databrowser/view/namq_10_gdp/default/table"
-  },
-  "macro.eurozone.tbill_forecast": {
-    "display_name": "Eurozone Short Rate Forecast",
-    "category": "Macro",
-    "subcategory": "Eurozone",
-    "unit": "%",
-    "source_description": "ECB deposit facility rate and 3-month Euribor. ECB Statistical Data Warehouse.",
-    "lookup_hint": "Eurozone short-term interest rate forecast (ECB deposit rate)",
-    "source_url": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/key_ecb_interest_rates/html/index.en.html"
   },
   "macro.eurozone.population_growth": {
     "display_name": "Eurozone Population Growth",
@@ -179,33 +125,6 @@
     "lookup_hint": "Eurozone country factor adjustment",
     "source_url": null
   },
-  "macro.japan.inflation_forecast": {
-    "display_name": "Japan Inflation Forecast",
-    "category": "Macro",
-    "subcategory": "Japan",
-    "unit": "%",
-    "source_description": "Blended: 30% current CPI + 70% BOJ target. Japan Statistics Bureau CPI.",
-    "lookup_hint": "Japan expected inflation rate",
-    "source_url": "https://www.stat.go.jp/english/data/cpi/index.html"
-  },
-  "macro.japan.rgdp_growth": {
-    "display_name": "Japan Real GDP Growth",
-    "category": "Macro",
-    "subcategory": "Japan",
-    "unit": "%",
-    "source_description": "Cabinet Office GDP data, National Institute of Population and Social Security Research projections.",
-    "lookup_hint": "Japan expected real GDP growth rate",
-    "source_url": "https://www.esri.cao.go.jp/en/sna/menu.html"
-  },
-  "macro.japan.tbill_forecast": {
-    "display_name": "Japan Short Rate Forecast",
-    "category": "Macro",
-    "subcategory": "Japan",
-    "unit": "%",
-    "source_description": "BOJ policy rate and Japanese Government Bond yields. Bank of Japan statistics.",
-    "lookup_hint": "Japan short-term interest rate forecast (BOJ policy rate)",
-    "source_url": "https://www.boj.or.jp/en/statistics/boj/other/discount/index.htm"
-  },
   "macro.japan.population_growth": {
     "display_name": "Japan Population Growth",
     "category": "Macro",
@@ -268,33 +187,6 @@
     "source_description": "Country-specific adjustment for Japan equilibrium rate.",
     "lookup_hint": "Japan country factor adjustment",
     "source_url": null
-  },
-  "macro.em.inflation_forecast": {
-    "display_name": "EM Inflation Forecast",
-    "category": "Macro",
-    "subcategory": "Emerging Markets",
-    "unit": "%",
-    "source_description": "Blended EM inflation. IMF World Economic Outlook, weighted average of major EM economies.",
-    "lookup_hint": "Emerging markets expected inflation rate",
-    "source_url": "https://www.imf.org/en/Publications/WEO"
-  },
-  "macro.em.rgdp_growth": {
-    "display_name": "EM Real GDP Growth",
-    "category": "Macro",
-    "subcategory": "Emerging Markets",
-    "unit": "%",
-    "source_description": "IMF WEO EM GDP growth forecasts. Weighted average of major EM economies.",
-    "lookup_hint": "Emerging markets expected real GDP growth rate",
-    "source_url": "https://www.imf.org/en/Publications/WEO"
-  },
-  "macro.em.tbill_forecast": {
-    "display_name": "EM Short Rate Forecast",
-    "category": "Macro",
-    "subcategory": "Emerging Markets",
-    "unit": "%",
-    "source_description": "Weighted average of major EM policy rates. IMF, central bank data.",
-    "lookup_hint": "Emerging markets short-term interest rate forecast",
-    "source_url": "https://www.imf.org/en/Publications/WEO"
   },
   "macro.em.population_growth": {
     "display_name": "EM Population Growth",
@@ -359,32 +251,86 @@
     "lookup_hint": "Emerging markets country factor adjustment",
     "source_url": null
   },
-  "bonds.global.current_yield": {
-    "display_name": "Global Bonds Current Yield",
+  "bonds.global.usd.current_yield": {
+    "display_name": "Global Bonds (USD) Current Yield",
     "category": "Bonds",
-    "subcategory": "Global",
+    "subcategory": "Global (USD)",
     "unit": "%",
-    "source_description": "Bloomberg Global Aggregate Index yield-to-worst, or iShares AGG ETF yield.",
-    "lookup_hint": "Current Bloomberg Global Aggregate Bond Index yield",
-    "source_url": "https://www.ishares.com/us/products/239458/ishares-core-us-aggregate-bond-etf"
+    "source_description": "Yield to maturity of the ICE US Treasury Core Bond Index (iShares US Treasury Bond ETF, GOVT). The Global Bonds bucket in USD base.",
+    "lookup_hint": "iShares US Treasury Bond ETF (GOVT) average yield to maturity",
+    "source_url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve"
   },
-  "bonds.global.duration": {
-    "display_name": "Global Bonds Duration",
+  "bonds.global.usd.duration": {
+    "display_name": "Global Bonds (USD) Duration",
     "category": "Bonds",
-    "subcategory": "Global",
+    "subcategory": "Global (USD)",
     "unit": "years",
-    "source_description": "Bloomberg Global Aggregate Index modified duration.",
-    "lookup_hint": "Bloomberg Global Aggregate Bond Index duration in years",
-    "source_url": "https://www.ishares.com/us/products/239458/ishares-core-us-aggregate-bond-etf"
+    "source_description": "Effective duration of the ICE US Treasury Core Bond Index (iShares US Treasury Bond ETF, GOVT).",
+    "lookup_hint": "iShares US Treasury Bond ETF (GOVT) effective duration in years",
+    "source_url": null
   },
-  "bonds.global.fair_term_premium": {
-    "display_name": "Global Bonds Fair Term Premium",
+  "bonds.global.usd.fair_term_premium": {
+    "display_name": "Global Bonds (USD) Fair Term Premium",
     "category": "Bonds",
-    "subcategory": "Global",
+    "subcategory": "Global (USD)",
     "unit": "%",
-    "source_description": "Estimated long-run fair value term premium at the index maturity (a 10-year fair premium scaled by maturity / 10). The current term premium is derived by the model from the current yield.",
-    "lookup_hint": "Fair value term premium for global government bonds",
+    "source_description": "Estimated long-run fair term premium at the index maturity (a 10-year fair premium scaled by maturity / 10). The current term premium is derived by the model from the current yield.",
+    "lookup_hint": "Long-run average 10-year US Treasury term premium",
     "source_url": "https://www.newyorkfed.org/research/data_indicators/term-premia-tabs"
+  },
+  "bonds.global.eur.current_yield": {
+    "display_name": "Global Bonds (EUR) Current Yield",
+    "category": "Bonds",
+    "subcategory": "Global (EUR)",
+    "unit": "%",
+    "source_description": "Yield to maturity of the Bloomberg Euro Treasury Bond Index (iShares Core EUR Govt Bond UCITS ETF). The Global Bonds bucket in EUR base.",
+    "lookup_hint": "iShares Core EUR Govt Bond UCITS ETF average yield to maturity",
+    "source_url": "https://www.ecb.europa.eu/stats/financial_markets_and_interest_rates/euro_area_yield_curves/html/index.en.html"
+  },
+  "bonds.global.eur.duration": {
+    "display_name": "Global Bonds (EUR) Duration",
+    "category": "Bonds",
+    "subcategory": "Global (EUR)",
+    "unit": "years",
+    "source_description": "Effective duration of the Bloomberg Euro Treasury Bond Index (iShares Core EUR Govt Bond UCITS ETF).",
+    "lookup_hint": "iShares Core EUR Govt Bond UCITS ETF effective duration in years",
+    "source_url": null
+  },
+  "bonds.global.eur.fair_term_premium": {
+    "display_name": "Global Bonds (EUR) Fair Term Premium",
+    "category": "Bonds",
+    "subcategory": "Global (EUR)",
+    "unit": "%",
+    "source_description": "Estimated long-run fair term premium at the index maturity (a 10-year fair premium scaled by maturity / 10). The current term premium is derived by the model from the current yield.",
+    "lookup_hint": "Long-run average 10-year euro area government bond term premium",
+    "source_url": null
+  },
+  "bonds.global.chf.current_yield": {
+    "display_name": "Global Bonds (CHF) Current Yield",
+    "category": "Bonds",
+    "subcategory": "Global (CHF)",
+    "unit": "%",
+    "source_description": "Yield to maturity of the SBI Domestic Government 7-15 Index (iShares Swiss Domestic Government Bond 7-15 ETF). The Global Bonds bucket in CHF base.",
+    "lookup_hint": "iShares Swiss Domestic Government Bond 7-15 ETF average yield to maturity",
+    "source_url": "https://data.snb.ch/en"
+  },
+  "bonds.global.chf.duration": {
+    "display_name": "Global Bonds (CHF) Duration",
+    "category": "Bonds",
+    "subcategory": "Global (CHF)",
+    "unit": "years",
+    "source_description": "Effective duration of the SBI Domestic Government 7-15 Index (iShares Swiss Domestic Government Bond 7-15 ETF).",
+    "lookup_hint": "iShares Swiss Domestic Government Bond 7-15 ETF effective duration in years",
+    "source_url": null
+  },
+  "bonds.global.chf.fair_term_premium": {
+    "display_name": "Global Bonds (CHF) Fair Term Premium",
+    "category": "Bonds",
+    "subcategory": "Global (CHF)",
+    "unit": "%",
+    "source_description": "Estimated long-run fair term premium at the index maturity (a 10-year fair premium scaled by maturity / 10). The current term premium is derived by the model from the current yield.",
+    "lookup_hint": "Long-run average 10-year Swiss government bond term premium",
+    "source_url": null
   },
   "bonds.hy.current_yield": {
     "display_name": "High Yield Current Yield",
@@ -544,9 +490,12 @@
     "category": "Equity",
     "subcategory": "US",
     "unit": "%",
-    "source_description": "S&P 500 trailing dividend yield. Available from S&P, Bloomberg, multpl.com.",
+    "source_description": "S&P 500 trailing dividend yield. Available from S&P, Bloomberg, multpl.com. Used by both equity models (RA and GK).",
     "lookup_hint": "Current S&P 500 dividend yield",
-    "source_url": "https://www.multpl.com/s-p-500-dividend-yield"
+    "source_url": "https://www.multpl.com/s-p-500-dividend-yield",
+    "also_applies_to": [
+      "equity_gk.us.dividend_yield"
+    ]
   },
   "equity.us.current_caey": {
     "display_name": "US Equity Current CAEY",
@@ -598,9 +547,12 @@
     "category": "Equity",
     "subcategory": "Europe",
     "unit": "%",
-    "source_description": "MSCI Europe dividend yield. Bloomberg, MSCI factsheets.",
+    "source_description": "MSCI Europe dividend yield. Bloomberg, MSCI factsheets. Used by both equity models (RA and GK).",
     "lookup_hint": "Current MSCI Europe dividend yield",
-    "source_url": "https://www.msci.com/end-of-day-data-search"
+    "source_url": "https://www.msci.com/end-of-day-data-search",
+    "also_applies_to": [
+      "equity_gk.europe.dividend_yield"
+    ]
   },
   "equity.europe.current_caey": {
     "display_name": "Europe Equity Current CAEY",
@@ -652,9 +604,12 @@
     "category": "Equity",
     "subcategory": "Japan",
     "unit": "%",
-    "source_description": "MSCI Japan or TOPIX dividend yield. Bloomberg, JPX data.",
+    "source_description": "MSCI Japan or TOPIX dividend yield. Bloomberg, JPX data. Used by both equity models (RA and GK).",
     "lookup_hint": "Current MSCI Japan dividend yield",
-    "source_url": "https://www.msci.com/end-of-day-data-search"
+    "source_url": "https://www.msci.com/end-of-day-data-search",
+    "also_applies_to": [
+      "equity_gk.japan.dividend_yield"
+    ]
   },
   "equity.japan.current_caey": {
     "display_name": "Japan Equity Current CAEY",
@@ -706,9 +661,12 @@
     "category": "Equity",
     "subcategory": "Emerging Markets",
     "unit": "%",
-    "source_description": "MSCI Emerging Markets dividend yield. Bloomberg, MSCI factsheets.",
+    "source_description": "MSCI Emerging Markets dividend yield. Bloomberg, MSCI factsheets. Used by both equity models (RA and GK).",
     "lookup_hint": "Current MSCI Emerging Markets dividend yield",
-    "source_url": "https://www.msci.com/end-of-day-data-search"
+    "source_url": "https://www.msci.com/end-of-day-data-search",
+    "also_applies_to": [
+      "equity_gk.em.dividend_yield"
+    ]
   },
   "equity.em.current_caey": {
     "display_name": "EM Equity Current CAEY",
@@ -818,7 +776,7 @@
     "lookup_hint": "Average hedge fund momentum factor beta exposure",
     "source_url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html"
   },
-  "equity.us.net_buyback_yield": {
+  "equity_gk.us.net_buyback_yield": {
     "display_name": "US Net Buyback Yield",
     "category": "Equity (GK)",
     "subcategory": "US",
@@ -827,7 +785,7 @@
     "lookup_hint": "S&P 500 net share buyback yield gross buybacks minus dilution",
     "source_url": "https://www.yardeni.com/pub/buybackdiv.pdf"
   },
-  "equity.us.current_pe": {
+  "equity_gk.us.current_pe": {
     "display_name": "US Current Forward P/E",
     "category": "Equity (GK)",
     "subcategory": "US",
@@ -836,7 +794,7 @@
     "lookup_hint": "S&P 500 forward price to earnings PE ratio current",
     "source_url": "https://www.yardeni.com/pub/yaborowth.pdf"
   },
-  "equity.us.target_pe": {
+  "equity_gk.us.target_pe": {
     "display_name": "US Target Forward P/E",
     "category": "Equity (GK)",
     "subcategory": "US",
@@ -845,7 +803,7 @@
     "lookup_hint": "S&P 500 long-term average forward PE ratio equilibrium",
     "source_url": "https://www.yardeni.com/pub/yaborowth.pdf"
   },
-  "equity.us.margin_change": {
+  "equity_gk.us.margin_change": {
     "display_name": "US Annual Margin Change",
     "category": "Equity (GK)",
     "subcategory": "US",
@@ -854,7 +812,7 @@
     "lookup_hint": "S&P 500 net profit margin trend forecast compression expansion",
     "source_url": "https://www.yardeni.com/pub/yaborowth.pdf"
   },
-  "equity.us.revenue_gdp_wedge": {
+  "equity_gk.us.revenue_gdp_wedge": {
     "display_name": "US Revenue-GDP Wedge",
     "category": "Equity (GK)",
     "subcategory": "US",
@@ -863,7 +821,7 @@
     "lookup_hint": "S&P 500 revenue growth versus GDP growth international revenue exposure",
     "source_url": null
   },
-  "equity.europe.net_buyback_yield": {
+  "equity_gk.europe.net_buyback_yield": {
     "display_name": "Europe Net Buyback Yield",
     "category": "Equity (GK)",
     "subcategory": "Europe",
@@ -872,7 +830,7 @@
     "lookup_hint": "MSCI Europe net share buyback yield",
     "source_url": null
   },
-  "equity.europe.current_pe": {
+  "equity_gk.europe.current_pe": {
     "display_name": "Europe Current Forward P/E",
     "category": "Equity (GK)",
     "subcategory": "Europe",
@@ -881,7 +839,7 @@
     "lookup_hint": "MSCI Europe forward PE ratio current",
     "source_url": null
   },
-  "equity.europe.target_pe": {
+  "equity_gk.europe.target_pe": {
     "display_name": "Europe Target Forward P/E",
     "category": "Equity (GK)",
     "subcategory": "Europe",
@@ -890,7 +848,7 @@
     "lookup_hint": "MSCI Europe long-term average forward PE ratio",
     "source_url": null
   },
-  "equity.europe.margin_change": {
+  "equity_gk.europe.margin_change": {
     "display_name": "Europe Annual Margin Change",
     "category": "Equity (GK)",
     "subcategory": "Europe",
@@ -899,7 +857,7 @@
     "lookup_hint": "MSCI Europe net profit margin trend",
     "source_url": null
   },
-  "equity.europe.revenue_gdp_wedge": {
+  "equity_gk.europe.revenue_gdp_wedge": {
     "display_name": "Europe Revenue-GDP Wedge",
     "category": "Equity (GK)",
     "subcategory": "Europe",
@@ -908,7 +866,7 @@
     "lookup_hint": "European equity revenue growth versus GDP growth",
     "source_url": null
   },
-  "equity.japan.net_buyback_yield": {
+  "equity_gk.japan.net_buyback_yield": {
     "display_name": "Japan Net Buyback Yield",
     "category": "Equity (GK)",
     "subcategory": "Japan",
@@ -917,7 +875,7 @@
     "lookup_hint": "MSCI Japan net share buyback yield corporate governance reform",
     "source_url": null
   },
-  "equity.japan.current_pe": {
+  "equity_gk.japan.current_pe": {
     "display_name": "Japan Current Forward P/E",
     "category": "Equity (GK)",
     "subcategory": "Japan",
@@ -926,7 +884,7 @@
     "lookup_hint": "MSCI Japan forward PE ratio current",
     "source_url": null
   },
-  "equity.japan.target_pe": {
+  "equity_gk.japan.target_pe": {
     "display_name": "Japan Target Forward P/E",
     "category": "Equity (GK)",
     "subcategory": "Japan",
@@ -935,7 +893,7 @@
     "lookup_hint": "MSCI Japan long-term average forward PE ratio",
     "source_url": null
   },
-  "equity.japan.margin_change": {
+  "equity_gk.japan.margin_change": {
     "display_name": "Japan Annual Margin Change",
     "category": "Equity (GK)",
     "subcategory": "Japan",
@@ -944,7 +902,7 @@
     "lookup_hint": "MSCI Japan net profit margin trend corporate reform",
     "source_url": null
   },
-  "equity.japan.revenue_gdp_wedge": {
+  "equity_gk.japan.revenue_gdp_wedge": {
     "display_name": "Japan Revenue-GDP Wedge",
     "category": "Equity (GK)",
     "subcategory": "Japan",
@@ -953,7 +911,7 @@
     "lookup_hint": "Japanese equity revenue growth versus GDP growth",
     "source_url": null
   },
-  "equity.em.net_buyback_yield": {
+  "equity_gk.em.net_buyback_yield": {
     "display_name": "EM Net Buyback Yield",
     "category": "Equity (GK)",
     "subcategory": "EM",
@@ -962,7 +920,7 @@
     "lookup_hint": "MSCI Emerging Markets net share buyback yield dilution",
     "source_url": null
   },
-  "equity.em.current_pe": {
+  "equity_gk.em.current_pe": {
     "display_name": "EM Current Forward P/E",
     "category": "Equity (GK)",
     "subcategory": "EM",
@@ -971,7 +929,7 @@
     "lookup_hint": "MSCI Emerging Markets forward PE ratio current",
     "source_url": null
   },
-  "equity.em.target_pe": {
+  "equity_gk.em.target_pe": {
     "display_name": "EM Target Forward P/E",
     "category": "Equity (GK)",
     "subcategory": "EM",
@@ -980,7 +938,7 @@
     "lookup_hint": "MSCI Emerging Markets long-term average forward PE ratio",
     "source_url": null
   },
-  "equity.em.margin_change": {
+  "equity_gk.em.margin_change": {
     "display_name": "EM Annual Margin Change",
     "category": "Equity (GK)",
     "subcategory": "EM",
@@ -989,7 +947,7 @@
     "lookup_hint": "MSCI Emerging Markets net profit margin trend",
     "source_url": null
   },
-  "equity.em.revenue_gdp_wedge": {
+  "equity_gk.em.revenue_gdp_wedge": {
     "display_name": "EM Revenue-GDP Wedge",
     "category": "Equity (GK)",
     "subcategory": "EM",

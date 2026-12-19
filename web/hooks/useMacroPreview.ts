@@ -28,7 +28,8 @@ export function useMacroPreview(region: MacroRegion): MacroPreviewState {
   const [error, setError] = useState<string | null>(null);
 
   const macroInputs = useInputStore((state) => state.macro[region]);
-  const defaults = DEFAULT_INPUTS.macro[region];
+  // The live defaults (saved by the quarterly refresh, or built in)
+  const defaults = useInputStore((state) => (state.fetchedDefaults ?? DEFAULT_INPUTS).macro[region]);
 
   // Check if any building blocks have changed
   const hasChanges = useMemo(() => {
