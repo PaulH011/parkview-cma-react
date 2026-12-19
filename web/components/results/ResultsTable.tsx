@@ -158,6 +158,7 @@ export function ResultsTable({ results, baseResults, isLoading }: ResultsTablePr
                     <AssetBreakdown
                       assetKey={asset.key}
                       result={result}
+                      baseResult={baseResult}
                       isOpen={true}
                     />
                   </td>

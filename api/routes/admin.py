@@ -1074,8 +1074,9 @@ async def refresh_history(
         )
         return {"history": result.data or []}
     except Exception as e:
+        # Report it: an empty list would read as "no history"
         logger.warning("Could not fetch refresh history: %s", e)
-        return {"history": []}
+        raise HTTPException(status_code=503, detail="The database didn't respond. Try again.")
 
 
 @router.get("/last-refresh")

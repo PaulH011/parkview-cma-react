@@ -27,6 +27,8 @@ import type { AssetClass, AssetResult, MacroDependency } from '@/lib/types';
 interface AssetBreakdownProps {
   assetKey: AssetClass;
   result: AssetResult;
+  /** The same asset under the default inputs, to tell which forecasts moved */
+  baseResult?: AssetResult;
   isOpen: boolean;
 }
 
@@ -287,98 +289,83 @@ function ComponentDetail({
   );
 }
 
-// Format input values nicely
-function formatInputValue(value: any): string {
-  if (value === undefined || value === null) return '—';
-  if (typeof value === 'number') {
-    // Detect if it's a percentage (small decimal) or a ratio
-    if (Math.abs(value) < 1) {
-      return `${(value * 100).toFixed(2)}%`;
+// Macro forecasts are percentages
+function formatPct(value: number): string {
+  return `${(value * 100).toFixed(2)}%`;
+}
+
+const DEP_REGION_LABELS: Record<string, string> = {
+  us: 'US',
+  eurozone: 'Eurozone',
+  japan: 'Japan',
+  em: 'EM',
+  switzerland: 'Switzerland',
+  global: 'Global',
+};
+
+const DEP_FIELD_LABELS: Record<string, string> = {
+  // Same names as the formula terms above
+  tbill_forecast: 'E[T-Bill]',
+  inflation_forecast: 'E[Inflation]',
+  rgdp_growth: 'E[Real GDP]',
+  equity_return: 'Equity Return',
+};
+
+// "us.tbill_forecast" -> "US E[T-Bill Rate]"
+function macroDepLabel(input: string): string {
+  const [region, field] = input.split('.');
+  if (!field) return input;
+  return `${DEP_REGION_LABELS[region] ?? region.toUpperCase()} ${DEP_FIELD_LABELS[field] ?? field.replace(/_/g, ' ')}`;
+}
+
+/**
+ * Marks a macro forecast as a knock-on effect exactly when its value differs
+ * from the default run. The engine's own flag only notices changes to the three
+ * 10-year forecasts, not to their building blocks or to equity inputs.
+ */
+function withKnockOnStatus(
+  deps: Record<string, MacroDependency>,
+  baseDeps?: Record<string, MacroDependency>,
+): Record<string, MacroDependency> {
+  if (!baseDeps) return deps;
+  const marked: Record<string, MacroDependency> = {};
+  for (const [key, dep] of Object.entries(deps)) {
+    const base = baseDeps[key];
+    if (dep.source === 'override' || !base) {
+      marked[key] = dep;
+      continue;
     }
-    return value.toFixed(2);
+    const changed = Math.abs(dep.value_used - base.value_used) > 5e-6;
+    marked[key] = {
+      ...dep,
+      source: changed ? 'affected_by_override' : dep.source === 'affected_by_override' ? 'computed' : dep.source,
+    };
   }
-  return String(value);
+  return marked;
 }
 
-// Format macro input key for display
-function formatMacroInputKey(key: string): string {
-  const parts = key.split('.');
-  if (parts.length === 2) {
-    const region = parts[0].toUpperCase();
-    const field = parts[1]
-      .replace(/_/g, ' ')
-      .replace(/\b\w/g, c => c.toUpperCase())
-      .replace('Rgdp', 'GDP')
-      .replace('Tbill', 'T-Bill');
-    return `${region} ${field}`;
-  }
-  return key;
-}
+// The macro forecasts this return uses, as chips styled like the formula terms
+function MacroForecastsUsed({ dependencies }: { dependencies: Record<string, MacroDependency> }) {
+  const deps = Object.entries(dependencies);
+  if (deps.length === 0) return null;
 
-// Macro Dependencies display component
-function MacroDependencies({ 
-  dependencies 
-}: { 
-  dependencies: Record<string, MacroDependency> 
-}) {
-  if (!dependencies || Object.keys(dependencies).length === 0) return null;
-  
-  const hasOverrides = Object.values(dependencies).some(
-    d => d.source === 'override' || d.source === 'affected_by_override'
-  );
-  
   return (
     <div className="mt-4 pt-4 border-t border-slate-200">
-      <h4 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
-        <span>Macro Dependencies</span>
-        {hasOverrides && (
-          <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 text-xs">
-            Affected by Override
-          </Badge>
-        )}
-      </h4>
-      
-      <div className="space-y-2">
-        {Object.entries(dependencies).map(([key, dep]) => {
-          const isOverride = dep.source === 'override';
-          const isAffected = dep.source === 'affected_by_override';
-          const hasChange = isOverride || isAffected;
-          
+      <h4 className="text-sm font-semibold text-slate-700">Macro forecasts used</h4>
+      <div className="flex flex-wrap gap-2 mt-2">
+        {deps.map(([key, dep]) => {
+          const tone =
+            dep.source === 'override'
+              ? 'bg-blue-50 text-blue-700 border-blue-200'
+              : dep.source === 'affected_by_override'
+                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                : 'bg-slate-100 text-slate-600 border-slate-200';
           return (
-            <div 
-              key={key}
-              className={`flex items-start justify-between p-3 rounded-lg ${
-                isOverride 
-                  ? 'bg-blue-50 border border-blue-200' 
-                  : isAffected
-                  ? 'bg-amber-50 border border-amber-200'
-                  : 'bg-slate-50'
-              }`}
-            >
-              <div className="flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium text-slate-800">
-                    {formatMacroInputKey(dep.macro_input)}
-                  </span>
-                  {isOverride && (
-                    <Badge className="bg-blue-100 text-blue-700 border-blue-300 text-xs">
-                      Override
-                    </Badge>
-                  )}
-                  {isAffected && (
-                    <Badge className="bg-amber-100 text-amber-700 border-amber-300 text-xs">
-                      Affected
-                    </Badge>
-                  )}
-                </div>
-                <p className="text-xs text-slate-500 mt-1">{dep.impact_description}</p>
-              </div>
-              <div className="text-right ml-4">
-                <span className={`text-sm font-mono ${hasChange ? 'font-semibold' : ''}`}>
-                  {formatInputValue(dep.value_used)}
-                </span>
-              </div>
-            </div>
+            <span key={key} title={dep.impact_description} className={cn(CHIP_BASE, tone)}>
+              <span>{macroDepLabel(dep.macro_input)}:</span>
+              <span className="font-semibold tabular-nums">{formatPct(dep.value_used)}</span>
+              {dep.source === 'override' && <span className="text-blue-500">*</span>}
+            </span>
           );
         })}
       </div>
@@ -386,11 +373,15 @@ function MacroDependencies({
   );
 }
 
-export function AssetBreakdown({ assetKey, result, isOpen }: AssetBreakdownProps) {
+export function AssetBreakdown({ assetKey, result, baseResult, isOpen }: AssetBreakdownProps) {
   const equityModelType = useInputStore((state) => state.equityModelType);
   const baseCurrency = useInputStore((state) => state.baseCurrency);
   const formulas = getAssetFormulas(equityModelType);
   const formula = formulas[assetKey];
+  const macroDeps = useMemo(
+    () => withKnockOnStatus(result.macro_dependencies || {}, baseResult?.macro_dependencies),
+    [result, baseResult],
+  );
 
   // Currency adjustment for assets not denominated in the base currency
   const fxReturn = result.components?.['fx_return'];
@@ -404,7 +395,7 @@ export function AssetBreakdown({ assetKey, result, isOpen }: AssetBreakdownProps
       assetKey,
       baseCurrency,
       inputs: result.inputs_used || {},
-      macroDeps: result.macro_dependencies || {},
+      macroDeps,
     };
 
     const components = hasFx ? [...formula.components, FX_COMPONENT] : formula.components;
@@ -421,7 +412,7 @@ export function AssetBreakdown({ assetKey, result, isOpen }: AssetBreakdownProps
         ...resolveComponent(comp, context),
       };
     });
-  }, [assetKey, baseCurrency, formula, hasFx, result]);
+  }, [assetKey, baseCurrency, formula, hasFx, result, macroDeps]);
 
   // Income return: absent when the API predates the field
   const income = useMemo(() => {
@@ -430,13 +421,13 @@ export function AssetBreakdown({ assetKey, result, isOpen }: AssetBreakdownProps
       assetKey,
       baseCurrency,
       inputs: result.inputs_used || {},
-      macroDeps: result.macro_dependencies || {},
+      macroDeps,
     };
     return {
       value: result.income_return,
       ...resolveComponent(getIncomeComponent(assetKey), context),
     };
-  }, [assetKey, baseCurrency, result]);
+  }, [assetKey, baseCurrency, result, macroDeps]);
 
   if (!isOpen || !formula) return null;
 
@@ -502,8 +493,7 @@ export function AssetBreakdown({ assetKey, result, isOpen }: AssetBreakdownProps
         </div>
       )}
 
-      {/* Macro Dependencies */}
-      <MacroDependencies dependencies={result.macro_dependencies || {}} />
+      <MacroForecastsUsed dependencies={macroDeps} />
 
       {/* Legend */}
       <div className="mt-4 pt-3 border-t border-slate-200 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500">
@@ -521,11 +511,11 @@ export function AssetBreakdown({ assetKey, result, isOpen }: AssetBreakdownProps
         </span>
         <span className="flex items-center gap-1">
           <span className="w-2 h-2 rounded-full bg-blue-500" />
-          <span className="text-blue-600">*</span> = User override
+          Changed by you <span className="text-blue-600">*</span>
         </span>
         <span className="flex items-center gap-1">
           <span className="w-2 h-2 rounded-full bg-amber-500" />
-          Affected by macro override
+          Knock-on effect of your changes
         </span>
       </div>
     </div>
