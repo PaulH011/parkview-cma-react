@@ -48,6 +48,8 @@ interface InputState {
   // Track which direct forecast fields the user has explicitly set
   // Key format: "region.field" e.g. "us.tbill_forecast"
   _dirtyMacroFields: Record<string, boolean>;
+  // Calculated equity fields the user typed over. Key: "region.field", e.g. "us.revenue_growth"
+  _dirtyEquityFields: Record<string, boolean>;
 
   // Actions
   fetchDefaultsFromAPI: () => Promise<void>;
@@ -56,6 +58,11 @@ interface InputState {
   setMacroValue: (region: MacroRegion, key: keyof MacroInputs, value: number) => void;
   syncMacroComputed: (region: MacroRegion, computedValues: Partial<Record<string, number>>) => void;
   isMacroDirty: (region: MacroRegion, key: keyof MacroInputs) => boolean;
+  /** Stop overriding a 10-year forecast: the model's own value (formulaValue) is used again */
+  clearMacroOverride: (region: MacroRegion, key: keyof MacroInputs, formulaValue: number) => void;
+  isEquityDirty: (region: EquityRegion, key: keyof EquityInputsGK) => boolean;
+  /** Stop overriding a calculated equity field (GK revenue growth) */
+  clearEquityOverride: (region: EquityRegion, key: keyof EquityInputsGK, formulaValue: number) => void;
   setBondValue: (type: Exclude<BondType, 'global' | 'inflation_linked'>, key: keyof BondInputs, value: number) => void;
   setBondGlobalValue: (
     regime: 'usd' | 'eur' | 'chf',
@@ -98,6 +105,7 @@ export const useInputStore = create<InputState>((set, get) => ({
   fetchedGKDefaults: null,
   advancedMode: false,
   _dirtyMacroFields: {},
+  _dirtyEquityFields: {},
 
   fetchDefaultsFromAPI: async () => {
     try {
@@ -112,6 +120,7 @@ export const useInputStore = create<InputState>((set, get) => ({
         equityGK: gkDefaults ? { ...gkDefaults } : state.equityGK,
         absoluteReturn: { ...defaults.absolute_return },
         _dirtyMacroFields: {},
+        _dirtyEquityFields: {},
       }));
     } catch (err) {
       if (process.env.NODE_ENV === 'development') console.warn('[inputStore] Could not fetch defaults from API, using hardcoded:', err);
@@ -180,6 +189,31 @@ export const useInputStore = create<InputState>((set, get) => ({
     return !!get()._dirtyMacroFields[`${region}.${key}`];
   },
 
+  // Both also set the value, so the dashboard sees a change and recalculates
+  clearMacroOverride: (region, key, formulaValue) =>
+    set((state) => {
+      const dirty = { ...state._dirtyMacroFields };
+      delete dirty[`${region}.${key}`];
+      return {
+        macro: { ...state.macro, [region]: { ...state.macro[region], [key]: formulaValue } },
+        _dirtyMacroFields: dirty,
+      };
+    }),
+
+  isEquityDirty: (region, key) => {
+    return !!get()._dirtyEquityFields[`${region}.${key}`];
+  },
+
+  clearEquityOverride: (region, key, formulaValue) =>
+    set((state) => {
+      const dirty = { ...state._dirtyEquityFields };
+      delete dirty[`${region}.${key}`];
+      return {
+        equityGK: { ...state.equityGK, [region]: { ...state.equityGK[region], [key]: formulaValue } },
+        _dirtyEquityFields: dirty,
+      };
+    }),
+
   setBondValue: (type, key, value) =>
     set((state) => ({
       bonds: {
@@ -239,6 +273,10 @@ export const useInputStore = create<InputState>((set, get) => ({
           [key]: value,
         },
       },
+      // Revenue growth is calculated unless the user types it
+      ...(key === 'revenue_growth'
+        ? { _dirtyEquityFields: { ...state._dirtyEquityFields, [`${region}.${key}`]: true } }
+        : {}),
     })),
 
   setEquityModelType: (type) => set({ equityModelType: type }),
@@ -264,6 +302,7 @@ export const useInputStore = create<InputState>((set, get) => ({
       equityGK: { ...get().getActiveGKDefaults() },
       absoluteReturn: { ...defaults.absolute_return },
       _dirtyMacroFields: {},
+      _dirtyEquityFields: {},
     });
   },
 
@@ -342,9 +381,14 @@ export const useInputStore = create<InputState>((set, get) => ({
 
     // Apply equity overrides (to both RA and GK stores)
     const newEquityGK = { ...state.equityGK };
+    const newDirtyEquity = { ...state._dirtyEquityFields };
     for (const region of ['us', 'europe', 'japan', 'em'] as EquityRegion[]) {
       const key = `equity_${region}` as keyof Overrides;
       if (overrides[key]) {
+        // A saved revenue growth was typed by the user
+        if ('revenue_growth' in (overrides[key] as object)) {
+          newDirtyEquity[`${region}.revenue_growth`] = true;
+        }
         newEquity[region] = {
           ...newEquity[region],
           ...overrides[key],
@@ -371,6 +415,7 @@ export const useInputStore = create<InputState>((set, get) => ({
       equityGK: newEquityGK,
       absoluteReturn: newAbsoluteReturn,
       _dirtyMacroFields: newDirtyFields,
+      _dirtyEquityFields: newDirtyEquity,
     });
   },
 
@@ -518,7 +563,13 @@ export const useInputStore = create<InputState>((set, get) => ({
 
         for (const [key, value] of Object.entries(current)) {
           const defaultValue = regionDefaults[key as keyof EquityInputsGK];
-          if (isDifferent(value as number, defaultValue as number)) {
+          // Revenue growth is sent only when the user typed it; otherwise the
+          // model calculates it from E[Inflation] + E[Real GDP] + wedge
+          const changed =
+            key === 'revenue_growth'
+              ? !!state._dirtyEquityFields[`${region}.${key}`]
+              : isDifferent(value as number, defaultValue as number);
+          if (changed) {
             if (gkRatioKeys.has(key)) {
               equityOverrides[key] = value as number;
             } else {

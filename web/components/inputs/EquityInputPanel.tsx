@@ -9,6 +9,8 @@ import { Separator } from '@/components/ui/separator';
 import { Info } from 'lucide-react';
 import { HoverCard, HoverCardTrigger, HoverCardContent } from '@/components/ui/hover-card';
 import type { EquityRegion, EquityInputs, EquityInputsGK, EquityModelType } from '@/lib/types';
+import { forecastCauses, regionForecasts, revenueGrowth, round2 } from '@/lib/linkedFormulas';
+import { LinkedField } from './LinkedField';
 
 const EQUITY_REGIONS: { key: EquityRegion; label: string; flag: string }[] = [
   { key: 'us', label: 'US', flag: '🇺🇸' },
@@ -174,7 +176,17 @@ function EquityRegionInputsRA({ region }: { region: EquityRegion }) {
 
 // Grinold-Kroner model equity inputs (new)
 function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
-  const { equityGK, setEquityGKValue, advancedMode, macro, getActiveGKDefaults } = useInputStore();
+  const {
+    equityGK,
+    setEquityGKValue,
+    advancedMode,
+    macro,
+    getActiveGKDefaults,
+    getActiveDefaults,
+    isMacroDirty,
+    isEquityDirty,
+    clearEquityOverride,
+  } = useInputStore();
   const inputs = equityGK[region];
   const defaults = getActiveGKDefaults()[region];
 
@@ -187,11 +199,19 @@ function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
   };
 
   const macroRegion = macroRegionMap[region];
-  const macroData = macro[macroRegion];
+  const macroLabel = { us: 'US', eurozone: 'Eurozone', japan: 'Japan', em: 'EM' }[macroRegion];
 
-  // Compute revenue growth from macro (inflation + GDP + wedge)
-  const computedRevGrowth =
-    macroData.inflation_forecast + macroData.rgdp_growth + inputs.revenue_gdp_wedge;
+  // Revenue growth is calculated from the region's macro forecasts unless the user types it
+  const now = regionForecasts(macro[macroRegion], macroRegion, (k) => isMacroDirty(macroRegion, k));
+  const base = regionForecasts(getActiveDefaults().macro[macroRegion], macroRegion);
+  const revFormula = revenueGrowth(now.inflation, now.rgdp, inputs.revenue_gdp_wedge);
+  const revDefault = revenueGrowth(base.inflation, base.rgdp, defaults.revenue_gdp_wedge);
+  const revSet = isEquityDirty(region, 'revenue_growth');
+  const macroCauses = forecastCauses(macro[macroRegion], getActiveDefaults().macro[macroRegion], (k) =>
+    isMacroDirty(macroRegion, k),
+  );
+  const prefix = (names: string[]) => names.map((n) => `${macroLabel} ${n}`);
+  const revUsed = revSet ? inputs.revenue_growth : revFormula;
 
   // Compute valuation change from P/E
   const valuationChange =
@@ -203,7 +223,7 @@ function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
   const totalReturn =
     inputs.dividend_yield +
     inputs.net_buyback_yield +
-    inputs.revenue_growth +
+    revUsed +
     inputs.margin_change +
     valuationChange;
 
@@ -255,20 +275,47 @@ function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
       <div className="space-y-3">
         <h4 className="text-sm font-medium text-slate-700">Growth</h4>
 
-        <div className="space-y-1.5">
-          <Label className="text-xs">Revenue Growth (%)</Label>
+        <LinkedField
+          label="Revenue Growth (%)"
+          name="Revenue Growth"
+          formula={['Revenue Growth = E[Inflation]', '  + E[Real GDP] + Revenue-GDP Wedge', `(${macroLabel} forecasts from the Macro tab)`]}
+          terms={[
+            {
+              label: `${macroLabel} E[Inflation]`,
+              value: now.inflation,
+              defaultValue: base.inflation,
+              setByUser: isMacroDirty(macroRegion, 'inflation_forecast'),
+              cause: prefix(macroCauses.inflation),
+            },
+            {
+              label: `${macroLabel} E[Real GDP]`,
+              value: now.rgdp,
+              defaultValue: base.rgdp,
+              setByUser: isMacroDirty(macroRegion, 'rgdp_growth'),
+              cause: prefix(macroCauses.rgdp),
+            },
+            {
+              label: 'Revenue-GDP Wedge',
+              value: inputs.revenue_gdp_wedge,
+              defaultValue: defaults.revenue_gdp_wedge,
+              isInput: true,
+            },
+          ]}
+          formulaValue={revFormula}
+          defaultValue={revDefault}
+          setByUser={revSet}
+          userValue={inputs.revenue_growth}
+          onUseFormula={() => clearEquityOverride(region, 'revenue_growth', round2(revFormula))}
+        >
           <Input
             type="number"
             step="0.1"
-            value={inputs.revenue_growth}
+            value={revSet ? inputs.revenue_growth : round2(revFormula)}
             data-field={`equity.${region}.revenue_growth`}
             onChange={(e) => handleChange('revenue_growth', e.target.value)}
             className="h-8 text-sm"
           />
-          <p className="text-xs text-slate-400">
-            Computed: {macroData.inflation_forecast.toFixed(1)}% infl + {macroData.rgdp_growth.toFixed(1)}% GDP + {inputs.revenue_gdp_wedge.toFixed(1)}% wedge = {computedRevGrowth.toFixed(1)}%
-          </p>
-        </div>
+        </LinkedField>
 
         {advancedMode && (
           <div className="space-y-1.5">
@@ -370,7 +417,7 @@ function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
           </div>
           <div className="flex justify-between">
             <span>+ Revenue Growth</span>
-            <span>+{inputs.revenue_growth.toFixed(2)}%</span>
+            <span>+{revUsed.toFixed(2)}%</span>
           </div>
           <div className="flex justify-between">
             <span>+ Margin Change</span>
