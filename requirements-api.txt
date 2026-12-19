@@ -12,4 +12,5 @@ python-multipart>=0.0.6
 supabase>=2.3.0
 
 # AI research (for quarterly assumption refresh)
-anthropic>=0.30.0
+# Pinned to one major: an unpinned SDK upgrade broke the refresh (Dec 2026)
+anthropic>=2.23.0,<3
