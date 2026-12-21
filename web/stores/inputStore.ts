@@ -86,6 +86,24 @@ interface InputState {
 }
 
 /**
+ * The new defaults, keeping every value the user changed from the old ones.
+ * The defaults can arrive late (the server may be starting up), and the
+ * dashboard fetches them again each time it opens, so edits made meanwhile stay.
+ */
+function keepEdits<T>(current: T, oldDefaults: unknown, fetched: T): T {
+  if (fetched && typeof fetched === 'object' && !Array.isArray(fetched)) {
+    const cur = (current ?? {}) as Record<string, unknown>;
+    const old = (oldDefaults ?? {}) as Record<string, unknown>;
+    const out: Record<string, unknown> = { ...cur };
+    for (const [key, value] of Object.entries(fetched)) {
+      out[key] = keepEdits(cur[key], old[key], value);
+    }
+    return out as T;
+  }
+  return current !== undefined && current !== oldDefaults ? current : fetched;
+}
+
+/**
  * Check if a value differs from its default
  */
 function isDifferent(value: number, defaultValue: number, tolerance = 0.001): boolean {
@@ -110,18 +128,19 @@ export const useInputStore = create<InputState>((set, get) => ({
   fetchDefaultsFromAPI: async () => {
     try {
       const { equity_gk: gkDefaults, ...defaults } = await getDefaults();
-      set((state) => ({
-        fetchedDefaults: defaults,
-        fetchedGKDefaults: gkDefaults ?? null,
-        // Also update current values to the fetched defaults (only if user hasn't customized)
-        macro: { ...defaults.macro },
-        bonds: { ...defaults.bonds },
-        equity: { ...defaults.equity },
-        equityGK: gkDefaults ? { ...gkDefaults } : state.equityGK,
-        absoluteReturn: { ...defaults.absolute_return },
-        _dirtyMacroFields: {},
-        _dirtyEquityFields: {},
-      }));
+      set((state) => {
+        const old = state.getActiveDefaults();
+        return {
+          fetchedDefaults: defaults,
+          fetchedGKDefaults: gkDefaults ?? null,
+          // Values the user hasn't changed take the fetched defaults
+          macro: keepEdits(state.macro, old.macro, defaults.macro),
+          bonds: keepEdits(state.bonds, old.bonds, defaults.bonds),
+          equity: keepEdits(state.equity, old.equity, defaults.equity),
+          equityGK: gkDefaults ? keepEdits(state.equityGK, state.getActiveGKDefaults(), gkDefaults) : state.equityGK,
+          absoluteReturn: keepEdits(state.absoluteReturn, old.absolute_return, defaults.absolute_return),
+        };
+      });
     } catch (err) {
       if (process.env.NODE_ENV === 'development') console.warn('[inputStore] Could not fetch defaults from API, using hardcoded:', err);
       // Keep using DEFAULT_INPUTS as fallback

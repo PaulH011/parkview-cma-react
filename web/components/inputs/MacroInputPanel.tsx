@@ -18,7 +18,7 @@ import {
 } from '@/lib/linkedFormulas';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
+import { NumberInput } from './NumberInput';
 import { Separator } from '@/components/ui/separator';
 import { LinkedField } from './LinkedField';
 import type { LinkedTerm } from './LinkedField';
@@ -124,7 +124,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
             userValue={inputs.inflation_forecast}
             onUseFormula={() => clearMacroOverride(region, 'inflation_forecast', round2(inflFormula))}
           >
-            <Input
+            <NumberInput
               type="number"
               step="0.1"
               value={inputs.inflation_forecast}
@@ -162,7 +162,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
             userValue={inputs.rgdp_growth}
             onUseFormula={() => clearMacroOverride(region, 'rgdp_growth', round2(gdpFormula))}
           >
-            <Input
+            <NumberInput
               type="number"
               step="0.1"
               value={inputs.rgdp_growth}
@@ -214,7 +214,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
             onUseFormula={() => clearMacroOverride(region, 'tbill_forecast', round2(tbillFormula))}
             explain={explainTbill(tbillInputs, defaultTbillInputs)}
           >
-            <Input
+            <NumberInput
               type="number"
               step="0.1"
               value={inputs.tbill_forecast}
@@ -243,7 +243,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs">Population Growth (%)</Label>
-                <Input
+                <NumberInput
                   type="number"
                   step="0.1"
                   value={inputs.population_growth}
@@ -254,7 +254,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs">Productivity Growth (%)</Label>
-                <Input
+                <NumberInput
                   type="number"
                   step="0.1"
                   value={inputs.productivity_growth}
@@ -265,7 +265,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs">MY Ratio</Label>
-                <Input
+                <NumberInput
                   type="number"
                   step="0.1"
                   value={inputs.my_ratio}
@@ -296,7 +296,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs">Current Headline (%)</Label>
-                <Input
+                <NumberInput
                   type="number"
                   step="0.1"
                   value={inputs.current_headline_inflation}
@@ -307,7 +307,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs">Long-Term Target (%)</Label>
-                <Input
+                <NumberInput
                   type="number"
                   step="0.1"
                   value={inputs.long_term_inflation}
@@ -338,7 +338,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs">Current T-Bill (%)</Label>
-                <Input
+                <NumberInput
                   type="number"
                   step="0.1"
                   value={inputs.current_tbill}
@@ -349,7 +349,7 @@ function MacroRegionInputs({ region }: { region: MacroRegion }) {
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs">Country Factor (%)</Label>
-                <Input
+                <NumberInput
                   type="number"
                   step="0.1"
                   value={inputs.country_factor}

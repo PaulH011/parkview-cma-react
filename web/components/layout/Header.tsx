@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { RotateCcw, Shield } from 'lucide-react';
 import { AuthButton } from '@/components/auth/AuthButton';
+import { ServerWakeNotice } from './ServerWakeNotice';
 
 export function Header() {
   const { baseCurrency, setBaseCurrency, resetToDefaults } = useInputStore();
@@ -99,6 +100,7 @@ export function Header() {
           <AuthButton />
         </div>
       </div>
+      <ServerWakeNotice />
     </header>
   );
 }
