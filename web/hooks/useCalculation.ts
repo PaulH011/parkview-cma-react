@@ -4,7 +4,7 @@
 
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useInputStore } from '@/stores/inputStore';
 import { calculateFull } from '@/lib/api';
 import type { CalculateResponse } from '@/lib/types';
@@ -24,8 +24,12 @@ export function useCalculation(): UseCalculationResult {
   const [error, setError] = useState<string | null>(null);
 
   const { getOverrides, baseCurrency, equityModelType } = useInputStore();
+  // Requests can be slow while the server starts, so an older one may finish
+  // after a newer one: only the latest request's results are shown
+  const latestRequest = useRef(0);
 
   const calculate = useCallback(async () => {
+    const request = ++latestRequest.current;
     setIsLoading(true);
     setError(null);
 
@@ -38,12 +42,14 @@ export function useCalculation(): UseCalculationResult {
         calculateFull(undefined, baseCurrency, 'Defaults', equityModelType),
       ]);
 
+      if (request !== latestRequest.current) return;
       setResults(currentResults);
       setBaseResults(defaultResults);
     } catch (err) {
+      if (request !== latestRequest.current) return;
       setError(err instanceof Error ? err.message : 'Calculation failed');
     } finally {
-      setIsLoading(false);
+      if (request === latestRequest.current) setIsLoading(false);
     }
   }, [getOverrides, baseCurrency, equityModelType]);
 

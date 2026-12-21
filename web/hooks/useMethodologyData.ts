@@ -11,7 +11,10 @@ import { calculateFull, getDefaults, getDefaultsStatus } from '@/lib/api';
 import type { AllInputs, CalculateResponse, EquityInputsGK, EquityRegion } from '@/lib/types';
 
 export interface MethodologyData {
+  /** The defaults (the tables) */
   state: 'loading' | 'ready' | 'error';
+  /** The engine runs behind the worked examples, which load separately */
+  examples: 'loading' | 'ready' | 'error';
   /** When the saved defaults last changed; null when the built-in defaults are in use */
   updatedAt: string | null;
   /** Defaults in use (percentage points, as in the input panel) */
@@ -26,6 +29,7 @@ export interface MethodologyData {
 
 const EMPTY: MethodologyData = {
   state: 'loading',
+  examples: 'loading',
   updatedAt: null,
   d: null,
   gk: null,
@@ -45,21 +49,24 @@ export function useMethodologyData(): MethodologyData & { reload: () => void } {
     const run = (ccy: 'usd' | 'eur' | 'chf', model: 'ra' | 'gk') =>
       calculateFull({}, ccy, 'Methodology defaults', model);
 
-    Promise.all([
-      getDefaults(),
-      getDefaultsStatus().catch(() => ({ saved: false, updated_at: null })),
-      run('usd', 'ra'),
-      run('usd', 'gk'),
-      run('eur', 'ra'),
-      run('chf', 'ra'),
-    ])
-      .then(([defaults, status, usd, usdGK, eur, chf]) => {
+    // The defaults show as soon as they arrive; the worked examples follow.
+    // A reload keeps the figures on screen until the new ones arrive.
+    Promise.all([getDefaults(), getDefaultsStatus().catch(() => ({ saved: false, updated_at: null }))])
+      .then(([defaults, status]) => {
         if (cancelled) return;
         const { equity_gk: gk, ...d } = defaults;
-        setData({ state: 'ready', updatedAt: status.updated_at, d, gk: gk ?? null, usd, usdGK, eur, chf });
+        setData((prev) => ({ ...prev, state: 'ready', updatedAt: status.updated_at, d, gk: gk ?? null }));
       })
       .catch(() => {
-        if (!cancelled) setData({ ...EMPTY, state: 'error' });
+        if (!cancelled) setData((prev) => ({ ...prev, state: 'error' }));
+      });
+
+    Promise.all([run('usd', 'ra'), run('usd', 'gk'), run('eur', 'ra'), run('chf', 'ra')])
+      .then(([usd, usdGK, eur, chf]) => {
+        if (!cancelled) setData((prev) => ({ ...prev, examples: 'ready', usd, usdGK, eur, chf }));
+      })
+      .catch(() => {
+        if (!cancelled) setData((prev) => ({ ...prev, examples: 'error' }));
       });
 
     return () => {

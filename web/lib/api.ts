@@ -12,32 +12,112 @@ import type {
   EquityInputsGK,
 } from './types';
 import { getSupabaseClient } from './supabase';
+import { useServerStatus } from '@/stores/serverStatusStore';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 /**
- * Generic fetch wrapper with error handling
+ * The server sleeps after a quiet spell and takes up to a minute or two to
+ * wake. While it starts, requests hang, fail to connect, or get a 502/503/504
+ * from the host. Safe requests (reads and calculations) are retried through
+ * that; a request still waiting after a few seconds shows ServerWakeNotice.
  */
-async function fetchAPI<T>(
-  endpoint: string,
-  options?: RequestInit
-): Promise<T> {
-  const url = `${API_BASE}${endpoint}`;
+const RETRY_FOR_MS = 150_000;
+const ATTEMPT_TIMEOUT_MS = 75_000;
+const SLOW_AFTER_MS = 4_000;
+const RETRY_DELAYS_MS = [2_000, 3_000, 5_000];
 
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options?.headers,
-    },
-  });
+/** An API error. startingUp: the server didn't answer, so it may be waking up */
+export class APIError extends Error {
+  constructor(message: string, readonly status?: number, readonly startingUp = false) {
+    super(message);
+    this.name = 'APIError';
+  }
+}
+
+const NOT_ANSWERING = "The server didn't answer. It may still be starting up: try again in a minute.";
+
+async function fetchOnce<T>(url: string, options: RequestInit | undefined, timeoutMs?: number): Promise<T> {
+  const controller = timeoutMs ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : undefined;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      ...(controller ? { signal: controller.signal } : {}),
+      headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers,
+      },
+    });
+  } catch {
+    // No answer: the connection failed or timed out
+    throw new APIError(NOT_ANSWERING, undefined, true);
+  } finally {
+    clearTimeout(timer);
+  }
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({ detail: 'Unknown error' }));
-    throw new Error(error.detail || `API error: ${response.status}`);
+    const body = await response.json().catch(() => null);
+    const detail = body && typeof body.detail === 'string' ? body.detail : null;
+    // The host's own errors while the server starts carry no API detail
+    const startingUp = [502, 503, 504].includes(response.status) && !detail;
+    throw new APIError(
+      startingUp ? NOT_ANSWERING : detail || `API error: ${response.status}`,
+      response.status,
+      startingUp,
+    );
   }
 
   return response.json();
+}
+
+/** Marks the server as slow to answer after SLOW_AFTER_MS, or at once with now() */
+function slowRequestTracker() {
+  let marked = false;
+  const now = () => {
+    if (!marked) {
+      marked = true;
+      useServerStatus.getState().beginSlow();
+    }
+  };
+  const timer = setTimeout(now, SLOW_AFTER_MS);
+  const done = () => {
+    clearTimeout(timer);
+    if (marked) useServerStatus.getState().endSlow();
+  };
+  return { now, done };
+}
+
+/**
+ * Fetch from the API. retry (default: GET requests only) retries while the
+ * server starts up; use it only for requests that are safe to send twice.
+ */
+async function fetchAPI<T>(
+  endpoint: string,
+  options?: RequestInit,
+  { retry }: { retry?: boolean } = {},
+): Promise<T> {
+  const url = `${API_BASE}${endpoint}`;
+  const method = (options?.method ?? 'GET').toUpperCase();
+  if (!(retry ?? method === 'GET')) return fetchOnce<T>(url, options);
+
+  const started = Date.now();
+  const slow = slowRequestTracker();
+  try {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await fetchOnce<T>(url, options, ATTEMPT_TIMEOUT_MS);
+      } catch (err) {
+        const startingUp = err instanceof APIError && err.startingUp;
+        if (!startingUp || Date.now() - started >= RETRY_FOR_MS) throw err;
+        slow.now();
+        await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)]));
+      }
+    }
+  } finally {
+    slow.done();
+  }
 }
 
 /**
@@ -65,15 +145,20 @@ export async function calculateFull(
   scenarioName: string = 'Current Scenario',
   equityModel: string = 'ra'
 ): Promise<CalculateResponse> {
-  return fetchAPI('/api/calculate/full', {
-    method: 'POST',
-    body: JSON.stringify({
-      overrides,
-      base_currency: baseCurrency,
-      scenario_name: scenarioName,
-      equity_model: equityModel,
-    }),
-  });
+  // A calculation changes nothing, so it is safe to retry
+  return fetchAPI(
+    '/api/calculate/full',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        overrides,
+        base_currency: baseCurrency,
+        scenario_name: scenarioName,
+        equity_model: equityModel,
+      }),
+    },
+    { retry: true },
+  );
 }
 
 /**

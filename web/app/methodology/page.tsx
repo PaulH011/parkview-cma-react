@@ -91,14 +91,24 @@ export default function MethodologyPage() {
   const live = useMethodologyData();
   const { d, gk, usd, usdGK, eur, chf } = live;
   const isSuperUser = useAuthStore((state) => state.isSuperUser);
+  const tryAgain = (
+    <button type="button" onClick={live.reload} className="text-blue-600 underline hover:text-blue-800">
+      Try again
+    </button>
+  );
   const defaultsStatus =
-    live.state === 'loading'
-      ? 'Loading the defaults in use…'
-      : live.state === 'error'
-      ? 'Could not load the defaults from the API: figures show … until it answers.'
-      : live.updatedAt
-      ? `Defaults last updated ${fmtDate(live.updatedAt)} by the admin.`
-      : 'These are the built-in defaults: the admin has not changed any.';
+    live.state === 'loading' ? (
+      'Loading the defaults in use…'
+    ) : live.state === 'error' ? (
+      <>The server didn&apos;t answer, so figures show … for now. {tryAgain}</>
+    ) : (
+      <>
+        {live.updatedAt
+          ? `Defaults last updated ${fmtDate(live.updatedAt)} by the admin.`
+          : 'These are the built-in defaults: the admin has not changed any.'}
+        {live.examples === 'error' && <> The worked examples couldn&apos;t be calculated, so they show …. {tryAgain}</>}
+      </>
+    );
 
   // A default in the Default Assumptions tables: its value, or an input for the admin
   const F = (path: string, f: (v: unknown) => string, unit = '') => (
