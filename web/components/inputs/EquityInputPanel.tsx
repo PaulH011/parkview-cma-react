@@ -4,7 +4,7 @@ import { useInputStore } from '@/stores/inputStore';
 import { useNavStore } from '@/stores/navStore';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
+import { NumberInput } from './NumberInput';
 import { Separator } from '@/components/ui/separator';
 import { Info } from 'lucide-react';
 import { HoverCard, HoverCardTrigger, HoverCardContent } from '@/components/ui/hover-card';
@@ -40,7 +40,7 @@ function EquityRegionInputsRA({ region }: { region: EquityRegion }) {
         <div className="space-y-3">
           <div className="space-y-1.5">
             <Label className="text-xs">Dividend Yield (%)</Label>
-            <Input
+            <NumberInput
               type="number"
               step="0.1"
               value={inputs.dividend_yield}
@@ -54,7 +54,7 @@ function EquityRegionInputsRA({ region }: { region: EquityRegion }) {
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label className="text-xs">Current CAEY (%)</Label>
-              <Input
+              <NumberInput
                 type="number"
                 step="0.1"
                 value={inputs.current_caey}
@@ -78,7 +78,7 @@ function EquityRegionInputsRA({ region }: { region: EquityRegion }) {
                   </HoverCardContent>
                 </HoverCard>
               </Label>
-              <Input
+              <NumberInput
                 type="number"
                 step="0.1"
                 value={inputs.fair_caey}
@@ -105,7 +105,7 @@ function EquityRegionInputsRA({ region }: { region: EquityRegion }) {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs">Country EPS Growth (%)</Label>
-                <Input
+                <NumberInput
                   type="number"
                   step="0.1"
                   value={inputs.real_eps_growth}
@@ -118,7 +118,7 @@ function EquityRegionInputsRA({ region }: { region: EquityRegion }) {
 
               <div className="space-y-1.5">
                 <Label className="text-xs">Regional EPS Growth (%)</Label>
-                <Input
+                <NumberInput
                   type="number"
                   step="0.1"
                   value={inputs.regional_eps_growth}
@@ -151,7 +151,7 @@ function EquityRegionInputsRA({ region }: { region: EquityRegion }) {
                   onChange={(e) => handleChange('reversion_speed', e.target.value)}
                   className="flex-1 h-2 accent-slate-700 cursor-pointer"
                 />
-                <Input
+                <NumberInput
                   type="number"
                   min="0"
                   max="100"
@@ -243,7 +243,7 @@ function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <Label className="text-xs">Dividend Yield (%)</Label>
-            <Input
+            <NumberInput
               type="number"
               step="0.1"
               value={inputs.dividend_yield}
@@ -256,7 +256,7 @@ function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
 
           <div className="space-y-1.5">
             <Label className="text-xs">Net Buyback Yield (%)</Label>
-            <Input
+            <NumberInput
               type="number"
               step="0.1"
               value={inputs.net_buyback_yield}
@@ -307,7 +307,7 @@ function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
           userValue={inputs.revenue_growth}
           onUseFormula={() => clearEquityOverride(region, 'revenue_growth', round2(revFormula))}
         >
-          <Input
+          <NumberInput
             type="number"
             step="0.1"
             value={revSet ? inputs.revenue_growth : round2(revFormula)}
@@ -330,7 +330,7 @@ function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
                 onChange={(e) => handleChange('revenue_gdp_wedge', e.target.value)}
                 className="flex-1 h-2 accent-slate-700 cursor-pointer"
               />
-              <Input
+              <NumberInput
                 type="number"
                 step="0.1"
                 value={inputs.revenue_gdp_wedge}
@@ -347,7 +347,7 @@ function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
 
         <div className="space-y-1.5">
           <Label className="text-xs">Margin Change (%)</Label>
-          <Input
+          <NumberInput
             type="number"
             step="0.1"
             value={inputs.margin_change}
@@ -368,7 +368,7 @@ function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <Label className="text-xs">Current Forward P/E (x)</Label>
-            <Input
+            <NumberInput
               type="number"
               step="0.5"
               value={inputs.current_pe}
@@ -381,7 +381,7 @@ function EquityRegionInputsGK({ region }: { region: EquityRegion }) {
 
           <div className="space-y-1.5">
             <Label className="text-xs">Target P/E (x)</Label>
-            <Input
+            <NumberInput
               type="number"
               step="0.5"
               value={inputs.target_pe}

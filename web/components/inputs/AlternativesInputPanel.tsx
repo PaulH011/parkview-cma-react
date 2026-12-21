@@ -2,7 +2,7 @@
 
 import { useInputStore } from '@/stores/inputStore';
 import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
+import { NumberInput } from './NumberInput';
 import { Separator } from '@/components/ui/separator';
 import type { AbsoluteReturnInputs } from '@/lib/types';
 
@@ -28,7 +28,7 @@ export function AlternativesInputPanel() {
 
         <div className="space-y-1.5">
           <Label className="text-xs">Trading Alpha (%)</Label>
-          <Input
+          <NumberInput
             type="number"
             step="0.1"
             value={absoluteReturn.trading_alpha}
@@ -54,7 +54,7 @@ export function AlternativesInputPanel() {
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <Label className="text-xs">Market β</Label>
-            <Input
+            <NumberInput
               type="number"
               step="0.05"
               value={absoluteReturn.beta_market}
@@ -67,7 +67,7 @@ export function AlternativesInputPanel() {
 
           <div className="space-y-1.5">
             <Label className="text-xs">Size β (SMB)</Label>
-            <Input
+            <NumberInput
               type="number"
               step="0.05"
               value={absoluteReturn.beta_size}
@@ -80,7 +80,7 @@ export function AlternativesInputPanel() {
 
           <div className="space-y-1.5">
             <Label className="text-xs">Value β (HML)</Label>
-            <Input
+            <NumberInput
               type="number"
               step="0.05"
               value={absoluteReturn.beta_value}
@@ -93,7 +93,7 @@ export function AlternativesInputPanel() {
 
           <div className="space-y-1.5">
             <Label className="text-xs">Profitability β (RMW)</Label>
-            <Input
+            <NumberInput
               type="number"
               step="0.05"
               value={absoluteReturn.beta_profitability}
@@ -106,7 +106,7 @@ export function AlternativesInputPanel() {
 
           <div className="space-y-1.5">
             <Label className="text-xs">Investment β (CMA)</Label>
-            <Input
+            <NumberInput
               type="number"
               step="0.05"
               value={absoluteReturn.beta_investment}
@@ -119,7 +119,7 @@ export function AlternativesInputPanel() {
 
           <div className="space-y-1.5">
             <Label className="text-xs">Momentum β (UMD)</Label>
-            <Input
+            <NumberInput
               type="number"
               step="0.05"
               value={absoluteReturn.beta_momentum}

@@ -5,7 +5,7 @@ import { useNavStore } from '@/stores/navStore';
 import { DEFAULT_INPUTS } from '@/lib/constants';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
+import { NumberInput } from './NumberInput';
 import { Separator } from '@/components/ui/separator';
 import { Info } from 'lucide-react';
 import { HoverCard, HoverCardTrigger, HoverCardContent } from '@/components/ui/hover-card';
@@ -44,7 +44,7 @@ function CouponField({
           </HoverCardContent>
         </HoverCard>
       </Label>
-      <Input
+      <NumberInput
         type="number"
         step="0.1"
         value={value ?? defaultValue ?? ''}
@@ -83,7 +83,7 @@ function PriceField({
           </HoverCardContent>
         </HoverCard>
       </Label>
-      <Input
+      <NumberInput
         type="number"
         step="0.1"
         value={value ?? defaultValue ?? ''}
@@ -122,7 +122,7 @@ function MaturityField({
           </HoverCardContent>
         </HoverCard>
       </Label>
-      <Input
+      <NumberInput
         type="number"
         step="0.1"
         value={value ?? defaultValue ?? ''}
@@ -185,7 +185,7 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
                 </HoverCard>
               )}
             </Label>
-            <Input
+            <NumberInput
               type="number"
               step="0.1"
               value={inputs.current_yield}
@@ -198,7 +198,7 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
 
           <div className="space-y-1.5">
             <Label className="text-xs">Duration (years)</Label>
-            <Input
+            <NumberInput
               type="number"
               step="0.5"
               value={inputs.duration}
@@ -234,7 +234,7 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label className="text-xs">Default Rate (%)</Label>
-              <Input
+              <NumberInput
                 type="number"
                 step="0.1"
                 value={inputs.default_rate ?? defaults.default_rate}
@@ -247,7 +247,7 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
 
             <div className="space-y-1.5">
               <Label className="text-xs">Recovery Rate (%)</Label>
-              <Input
+              <NumberInput
                 type="number"
                 step="1"
                 value={inputs.recovery_rate ?? defaults.recovery_rate}
@@ -272,7 +272,7 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs">Fair Term Premium (%)</Label>
-                <Input
+                <NumberInput
                   type="number"
                   step="0.05"
                   value={inputs.fair_term_premium ?? defaults.fair_term_premium}
@@ -296,7 +296,7 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <Label className="text-xs">Credit Spread (%)</Label>
-                  <Input
+                  <NumberInput
                     type="number"
                     step="0.1"
                     value={inputs.credit_spread ?? defaults.credit_spread}
@@ -320,7 +320,7 @@ function BondTypeInputs({ bondType }: { bondType: Exclude<BondType, 'global' | '
                       </HoverCardContent>
                     </HoverCard>
                   </Label>
-                  <Input
+                  <NumberInput
                     type="number"
                     step="0.1"
                     value={inputs.fair_credit_spread ?? defaults.fair_credit_spread}
@@ -369,7 +369,7 @@ function BondGlobalInputs() {
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <Label className="text-xs">Current Yield (%)</Label>
-            <Input
+            <NumberInput
               type="number"
               step="0.1"
               value={inputs.current_yield}
@@ -381,7 +381,7 @@ function BondGlobalInputs() {
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Duration (years)</Label>
-            <Input
+            <NumberInput
               type="number"
               step="0.5"
               value={inputs.duration}
@@ -420,7 +420,7 @@ function BondGlobalInputs() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs">Fair Term Premium (%)</Label>
-                <Input
+                <NumberInput
                   type="number"
                   step="0.05"
                   value={inputs.fair_term_premium}
@@ -474,7 +474,7 @@ function InflationLinkedInputs() {
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <Label className="text-xs">Current Real Yield (%)</Label>
-            <Input
+            <NumberInput
               type="number"
               step="0.1"
               value={inputs.current_real_yield}
@@ -487,7 +487,7 @@ function InflationLinkedInputs() {
 
           <div className="space-y-1.5">
             <Label className="text-xs">Duration (years)</Label>
-            <Input
+            <NumberInput
               type="number"
               step="0.1"
               value={inputs.duration}
@@ -526,7 +526,7 @@ function InflationLinkedInputs() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs">Fair Real Term Premium (%)</Label>
-                <Input
+                <NumberInput
                   type="number"
                   step="0.05"
                   value={inputs.fair_real_term_premium}
@@ -538,7 +538,7 @@ function InflationLinkedInputs() {
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs">Inflation Beta (x)</Label>
-                <Input
+                <NumberInput
                   type="number"
                   step="0.01"
                   value={inputs.inflation_beta}
@@ -549,7 +549,7 @@ function InflationLinkedInputs() {
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs">Index Lag Drag (%)</Label>
-                <Input
+                <NumberInput
                   type="number"
                   step="0.01"
                   value={inputs.index_lag_drag}
@@ -560,7 +560,7 @@ function InflationLinkedInputs() {
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs">Liquidity/Technical (%)</Label>
-                <Input
+                <NumberInput
                   type="number"
                   step="0.01"
                   value={inputs.liquidity_technical}
